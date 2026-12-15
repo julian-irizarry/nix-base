@@ -127,6 +127,7 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
         start = [
           "launcher"
           "workspaces"
+          "gap"
           "sysmon_cpu"
           "sysmon_ram"
           "spacer"
@@ -147,7 +148,18 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
         dead_zone.actions.right = "panel-toggle control-center home";
       };
 
+      # Icon colors use palette roles, not hex, so they follow the active
+      # palette. Only icons are tinted (icon_color); labels keep on_surface.
       widget = {
+        # Fixed gap between the workspace dots and the system stats. Plain
+        # "spacer" is noctalia's built-in instance; this is a named one.
+        gap = {
+          type = "spacer";
+          length = 16;
+        };
+
+        launcher.icon_color = "primary";
+
         workspaces = {
           style = "regular";
           show_labels = false;
@@ -167,6 +179,7 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
         sysmon_cpu = {
           type = "sysmon";
           stat = "cpu_usage";
+          icon_color = "tertiary";
           show_glyph = true;
           show_value = true;
         };
@@ -174,6 +187,7 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
         sysmon_ram = {
           type = "sysmon";
           stat = "ram_used";
+          icon_color = "primary";
           show_glyph = true;
           show_value = true;
         };
@@ -193,7 +207,12 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
           tooltip_format = "{:%A, %B %d, %Y}";
         };
 
-        volume.show_label = false;
+        volume = {
+          show_label = false;
+          icon_color = "tertiary";
+        };
+
+        brightness.icon_color = "primary";
 
         battery = {
           display_mode = "graphic";
@@ -201,7 +220,14 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
           show_label = false;
         };
 
-        notifications.hide_when_no_unread = false;
+        notifications = {
+          hide_when_no_unread = false;
+          icon_color = "primary";
+        };
+
+        settings.icon_color = "secondary";
+        "control-center".icon_color = "tertiary";
+        session.icon_color = "error";
       };
     };
   };

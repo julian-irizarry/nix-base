@@ -127,8 +127,5 @@ pkgs.testers.runNixOSTest {
 
     with subtest("noctalia is available to the user"):
         machine.succeed("su - testuser -c 'which noctalia'")
-
-    with subtest("hypr-cycle-layout helper is on user PATH"):
-        machine.succeed("su - testuser -c 'which hypr-cycle-layout'")
   '';
 }

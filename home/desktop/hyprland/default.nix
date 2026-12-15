@@ -7,16 +7,26 @@
 
 let
   cfg = config.my.desktop.hyprland;
-  kb = import ./keybinds.nix { inherit pkgs; };
+  kb = import ./keybinds.nix { inherit lib; };
   # Comes from nixpkgs, which bumps it together with hyprland: plugins are
   # ABI-locked to the compositor they were built against.
   allPlugins = [ pkgs.hyprlandPlugins.hyprspace ] ++ cfg.plugins;
-  # HM's plugins option uses exec-once which races with UWSM. Write
-  # plugin directives to a separate file and source it — sourceFirst
-  # ensures source lines land before keybinds in the generated config.
-  pluginConf = pkgs.writeText "hypr-plugins.conf" (
-    lib.concatMapStringsSep "\n" (p: "plugin = ${p}/lib/lib${p.pname}.so") allPlugins + "\n"
-  );
+
+  windowRule =
+    name: class: props:
+    {
+      inherit name;
+      match.class = class;
+    }
+    // props;
+
+  borderGradient = {
+    colors = [
+      "rgba(F0B6D0ee)"
+      "rgba(8BD5CAee)"
+    ];
+    angle = 45;
+  };
 in
 {
   imports = [ ./noctalia.nix ];
@@ -24,102 +34,141 @@ in
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isLinux) {
     wayland.windowManager.hyprland = {
       enable = true;
-      configType = "hyprlang";
+      # Hyprland 0.57 dropped hyprlang: it reads only hyprland.lua and, when
+      # that is missing, writes its own default config over our settings.
+      configType = "lua";
+
+      # Rendered as hl.plugin.load(...) at the top of hyprland.lua, so plugins
+      # load during config parse instead of racing UWSM via exec-once.
+      plugins = allPlugins;
 
       settings = {
-        source = [ "${pluginConf}" ];
+        config = {
+          general = {
+            layout = "dwindle";
+            gaps_in = 4;
+            gaps_out = 8;
+          };
+
+          input = {
+            kb_layout = "us";
+            follow_mouse = 1;
+          };
+
+          animations.enabled = true;
+
+          plugin.overview = {
+            panelHeight = 250;
+            panelBorderWidth = 0;
+            workspaceMargin = 5;
+            centerAligned = 1;
+            affectStrut = 0;
+            disableBlur = 1;
+            panelColor = "rgb(111111)";
+          };
+        };
 
         gesture = [
-          "3, horizontal, workspace"
+          {
+            fingers = 3;
+            direction = "horizontal";
+            action = "workspace";
+          }
         ];
 
-        "plugin:overview" = {
-          panelHeight = 250;
-          panelBorderWidth = 0;
-          workspaceMargin = 5;
-          centerAligned = true;
-          affectStrut = false;
-          disableBlur = true;
-          panelColor = "rgb(111111)";
-        };
-
-        bind = kb.binds;
-        bindl = [
-          ", switch:Lid Switch, exec, noctalia msg session lock"
+        bind = kb.binds ++ [
+          {
+            _args = [
+              "switch:Lid Switch"
+              (lib.generators.mkLuaInline ''hl.dsp.exec_cmd("noctalia msg session lock")'')
+              { locked = true; }
+            ];
+          }
         ];
 
-        general = {
-          layout = "dwindle";
-          gaps_in = 4;
-          gaps_out = 8;
-        };
-
-        input = {
-          kb_layout = "us";
-          follow_mouse = 1;
-        };
-
-        monitor = [ ",preferred,auto,1" ];
-
-        workspace = [
-          "1, persistent:true, default:true"
-          "2, persistent:true"
-          "3, persistent:true"
+        monitor = [
+          {
+            output = "";
+            mode = "preferred";
+            position = "auto";
+            scale = 1;
+          }
         ];
 
-        animations = {
-          enabled = true;
-          bezier = [ "ease, 0.25, 0.1, 0.25, 1.0" ];
-          animation = [
-            "workspaces, 0"
-            "windows, 1, 3, ease"
-            "fade, 1, 4, ease"
+        workspace_rule = [
+          {
+            workspace = "1";
+            persistent = true;
+            default = true;
+          }
+          {
+            workspace = "2";
+            persistent = true;
+          }
+          {
+            workspace = "3";
+            persistent = true;
+          }
+        ];
+
+        curve = {
+          _args = [
+            "ease"
+            {
+              type = "bezier";
+              points = [
+                [
+                  0.25
+                  0.1
+                ]
+                [
+                  0.25
+                  1.0
+                ]
+              ];
+            }
           ];
         };
+
+        animation = [
+          {
+            leaf = "workspaces";
+            enabled = false;
+          }
+          {
+            leaf = "windows";
+            enabled = true;
+            speed = 3;
+            bezier = "ease";
+          }
+          {
+            leaf = "fade";
+            enabled = true;
+            speed = 4;
+            bezier = "ease";
+          }
+        ];
+
+        window_rule = [
+          (windowRule "vicinae" "^([Vv]icinae|org\\.vicinaehq\\.vicinae)$" {
+            float = true;
+            center = true;
+          })
+          (windowRule "wezterm" "^(org\\.wezfurlong\\.wezterm)$" { workspace = "1"; })
+          (windowRule "wezterm-border" "^(org\\.wezfurlong\\.wezterm)$" {
+            enabled = false;
+            border_size = 2;
+            border_color = borderGradient;
+          })
+          (windowRule "kitty-border" "^(kitty)$" {
+            enabled = false;
+            border_size = 2;
+            border_color = borderGradient;
+          })
+          (windowRule "chrome" "^([Gg]oogle-chrome)$" { workspace = "2"; })
+          (windowRule "discord" "^([Dd]iscord)$" { workspace = "3"; })
+        ];
       };
-
-      extraConfig = ''
-        windowrule {
-          name = vicinae
-          match:class = ^([Vv]icinae|org\.vicinaehq\.vicinae)$
-          float = on
-          center = on
-        }
-
-        windowrule {
-          name = wezterm
-          match:class = ^(org\.wezfurlong\.wezterm)$
-          workspace = 1
-        }
-
-        windowrule {
-          name = wezterm-border
-          enable = false
-          match:class = ^(org\.wezfurlong\.wezterm)$
-          border_size = 2
-          border_color = rgba(F0B6D0ee) rgba(8BD5CAee) 45deg
-        }
-
-        windowrule {
-          name = kitty-border
-          enable = false
-          match:class = ^(kitty)$
-          border_size = 2
-          border_color = rgba(F0B6D0ee) rgba(8BD5CAee) 45deg
-        }
-
-        windowrule {
-          name = chrome
-          match:class = ^([Gg]oogle-chrome)$
-          workspace = 2
-        }
-
-        windowrule {
-          name = discord
-          match:class = ^([Dd]iscord)$
-          workspace = 3
-        }
-      '';
     };
 
     # Ensures Chrome and other apps that respect XDG color-scheme use dark mode.
@@ -154,7 +203,6 @@ in
     };
 
     home.packages = [
-      kb.cycleLayout
       pkgs.hyprshot
       pkgs.hyprpicker
       pkgs.wf-recorder

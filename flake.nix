@@ -228,13 +228,15 @@
       };
 
       # Catches Hyprland config breakage (renamed dispatchers, options) at
-      # build time instead of at login. The verifier doesn't load plugins, so
-      # namespaced plugin dispatchers ("overview:toggle") are ignored.
+      # build time instead of at login. Hyprland 0.57 reads only Lua config
+      # and lists every error under "Config parsing result". The verifier
+      # doesn't run plugins, so their config keys ("plugin.overview.*") are
+      # unknown here and ignored; everything else fails the check.
       hyprlandConfigCheck =
         system:
         let
           hm = smokeConfigs.${system};
-          conf = hm.config.xdg.configFile."hypr/hyprland.conf".source;
+          conf = hm.config.xdg.configFile."hypr/hyprland.lua".source;
         in
         hm.pkgs.runCommand "hyprland-config-check" { nativeBuildInputs = [ hm.pkgs.hyprland ]; } ''
           export HOME=$TMPDIR XDG_RUNTIME_DIR=$TMPDIR
@@ -244,8 +246,9 @@
             exit 1
           fi
           errors=$(sed -n '/Config parsing result/,$p' log \
-            | grep "Config error" \
-            | grep -v 'requested "[^"]*:[^"]*" does not exist' || true)
+            | tail -n +2 \
+            | grep -v '^[[:space:]]*$' \
+            | grep -v "unknown config key 'plugin\." || true)
           if [ -n "$errors" ]; then
             echo "$errors"
             exit 1

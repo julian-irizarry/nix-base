@@ -22,7 +22,7 @@ nix build .#checks.aarch64-darwin.home
 # Smoke-build the NixOS system toplevel (Linux only)
 nix build .#checks.x86_64-linux.nixos
 
-# Run Hyprland's config verifier on the generated hyprland.conf (Linux only)
+# Run Hyprland's config verifier on the generated hyprland.lua (Linux only)
 nix build .#checks.x86_64-linux.hyprland-config
 ```
 
@@ -82,7 +82,7 @@ Only values that genuinely differ between consumers are options. Everything else
 - `my.font.{nerdFamily,name,size}` — `nerdFamily` indexes `pkgs.nerd-fonts.*`;
   `name` is the rendered family name terminals/editors reference. They must match.
 - `my.desktop.hyprland.{enable,shell}` — enable the Hyprland home config
-  (keybinds, window rules, exec-once for the shell). `shell` is an enum
+  (keybinds, window rules, the shell's start hook). `shell` is an enum
   currently fixed at `"noctalia"`; shaped for future alternatives.
   Independent of `sys.desktop.hyprland.enable` on the NixOS side — pair them
   yourself.
@@ -281,8 +281,9 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   (`flake = false`) overrides its `src`. Pin it to the commit Hyprspace's
   `hyprpm.toml` lists for nixpkgs' Hyprland minor; Hyprspace master tracks
   Hyprland git and breaks against releases. When a nixpkgs bump moves
-  Hyprland to a new minor, re-pin. Dispatcher is `overview:toggle`; options
-  live under `plugin:overview:*`.
+  Hyprland to a new minor, re-pin. Lua function is `hl.plugin.overview.toggle()`
+  (call it inside a bind function); options live under
+  `hl.config({ plugin = { overview = { ... } } })`.
 - **Hyprland on NVIDIA needs extra env vars.** If `sys.nvidia.enable = true`
   is combined with `sys.desktop.hyprland.enable = true`, the consumer should
   set `WLR_NO_HARDWARE_CURSORS=1` (and friends) via their extended flake —

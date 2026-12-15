@@ -203,29 +203,32 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
     };
   };
 
-  wayland.windowManager.hyprland.settings = {
-    exec-once = lib.mkAfter [ "noctalia" ];
+  wayland.windowManager.hyprland = {
+    # extraConfig renders after HM's own hyprland.start hook (systemd env
+    # activation), so the shell starts once the session env is exported.
+    extraConfig = lib.mkAfter ''
+      hl.on("hyprland.start", function()
+        hl.exec_cmd("noctalia")
+      end)
+    '';
 
-    input = {
-      touchpad = {
-        natural_scroll = true;
+    settings.config = {
+      input.touchpad.natural_scroll = true;
+
+      decoration = {
+        rounding = 12;
+        rounding_power = 2;
+        shadow = {
+          enabled = true;
+          range = 4;
+          render_power = 3;
+          color = "rgba(1a1a1aee)";
+        };
+        blur.enabled = false;
+        dim_inactive = false;
       };
+
+      general.border_size = 0;
     };
-
-    decoration = {
-      rounding = 12;
-      rounding_power = 2;
-      shadow = {
-        enabled = true;
-        range = 4;
-        render_power = 3;
-        color = "rgba(1a1a1aee)";
-      };
-      blur.enabled = false;
-    };
-
-    general.border_size = 0;
-
-    decoration.dim_inactive = false;
   };
 }

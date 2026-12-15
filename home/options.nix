@@ -186,7 +186,7 @@
           default = false;
           description = ''
             Enable the Hyprland home-manager config: keybinds, window rules,
-            and shell exec-once. Independent of sys.desktop.hyprland.enable on
+            and the shell's start hook. Independent of sys.desktop.hyprland.enable on
             the NixOS side; enable both for a working compositor + user session.
           '';
         };

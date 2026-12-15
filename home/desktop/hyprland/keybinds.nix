@@ -1,66 +1,69 @@
-{ pkgs, ... }:
+{ lib, ... }:
 
+# Hyprland 0.57 reads only Lua config. Each bind renders to
+# hl.bind(keys, <dispatcher>, opts) through HM's `_args` settings form.
 let
-  cycleLayout = pkgs.writeShellScriptBin "hypr-cycle-layout" ''
-    current=$(${pkgs.hyprland}/bin/hyprctl getoption general:layout -j | ${pkgs.jq}/bin/jq -r '.str')
-    case "$current" in
-      dwindle) next=master ;;
-      master)  next=dwindle ;;
-      *)       next=dwindle ;;
-    esac
-    ${pkgs.hyprland}/bin/hyprctl keyword general:layout "$next"
-  '';
+  inline = lib.generators.mkLuaInline;
+  toLua = lib.generators.toLua { };
+
+  bind = keys: dispatcher: {
+    _args = [
+      keys
+      (inline dispatcher)
+    ];
+  };
+
+  exec = keys: cmd: bind keys "hl.dsp.exec_cmd(${toLua cmd})";
+
+  directions = {
+    h = "left";
+    j = "down";
+    k = "up";
+    l = "right";
+  };
+
+  workspaces = map toString (lib.range 1 9);
 in
 {
-  inherit cycleLayout;
+  inherit bind exec;
 
-  binds = [
-    "SUPER, h, movefocus, l"
-    "SUPER, j, movefocus, d"
-    "SUPER, k, movefocus, u"
-    "SUPER, l, movefocus, r"
+  binds =
+    lib.mapAttrsToList (
+      key: dir: bind "SUPER + ${key}" ''hl.dsp.focus({ direction = "${dir}" })''
+    ) directions
+    ++ lib.mapAttrsToList (
+      key: dir: bind "SUPER + SHIFT + ${key}" ''hl.dsp.window.swap({ direction = "${dir}" })''
+    ) directions
+    ++ map (ws: bind "SUPER + ${ws}" "hl.dsp.focus({ workspace = ${ws} })") workspaces
+    ++ map (ws: bind "SUPER + SHIFT + ${ws}" "hl.dsp.window.move({ workspace = ${ws} })") workspaces
+    ++ [
+      (bind "SUPER + W" "hl.dsp.window.close()")
+      (bind "SUPER + F" ''hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })'')
+      (bind "SUPER + G" ''hl.dsp.window.float({ action = "toggle" })'')
 
-    "SUPER SHIFT, h, swapwindow, l"
-    "SUPER SHIFT, j, swapwindow, d"
-    "SUPER SHIFT, k, swapwindow, u"
-    "SUPER SHIFT, l, swapwindow, r"
+      (bind "SUPER + O" ''hl.dsp.layout("togglesplit")'')
+      # Cycle dwindle <-> master. `hyprctl keyword` is gone in Lua mode, so
+      # this sets the option from Lua instead of a shell helper.
+      (bind "SUPER + SHIFT + O" ''
+        function()
+          local next = hl.get_config("general.layout") == "dwindle" and "master" or "dwindle"
+          hl.config({ general = { layout = next } })
+        end'')
 
-    "SUPER, 1, workspace, 1"
-    "SUPER, 2, workspace, 2"
-    "SUPER, 3, workspace, 3"
-    "SUPER, 4, workspace, 4"
-    "SUPER, 5, workspace, 5"
-    "SUPER, 6, workspace, 6"
-    "SUPER, 7, workspace, 7"
-    "SUPER, 8, workspace, 8"
-    "SUPER, 9, workspace, 9"
+      (exec "Print" "hyprshot -m region --freeze")
 
-    "SUPER SHIFT, 1, movetoworkspace, 1"
-    "SUPER SHIFT, 2, movetoworkspace, 2"
-    "SUPER SHIFT, 3, movetoworkspace, 3"
-    "SUPER SHIFT, 4, movetoworkspace, 4"
-    "SUPER SHIFT, 5, movetoworkspace, 5"
-    "SUPER SHIFT, 6, movetoworkspace, 6"
-    "SUPER SHIFT, 7, movetoworkspace, 7"
-    "SUPER SHIFT, 8, movetoworkspace, 8"
-    "SUPER SHIFT, 9, movetoworkspace, 9"
+      (exec "SUPER + Return" "wezterm")
+      (exec "ALT + Space" "vicinae toggle")
 
-    "SUPER, W, killactive"
-    "SUPER, F, fullscreen, 1"
-    "SUPER, G, togglefloating"
+      (exec "SUPER + Escape" "noctalia msg session lock")
 
-    "SUPER, O, layoutmsg, togglesplit"
-    "SUPER SHIFT, O, exec, ${cycleLayout}/bin/hypr-cycle-layout"
+      # Hyprspace registers hl.plugin.overview.* only once loaded; the
+      # functions act immediately, so the bind wraps them in a function.
+      (bind "SUPER + Super_L" ''
+        function()
+          if hl.plugin.overview then hl.plugin.overview.toggle() end
+        end'')
 
-    ", Print, exec, hyprshot -m region --freeze"
-
-    "SUPER, Return, exec, wezterm"
-    "ALT, Space, exec, vicinae toggle"
-
-    "SUPER, Escape, exec, noctalia msg session lock"
-
-    "SUPER, Super_L, overview:toggle"
-
-    "SUPER, Space, exec, noctalia msg panel-toggle launcher"
-  ];
+      (exec "SUPER + Space" "noctalia msg panel-toggle launcher")
+    ];
 }

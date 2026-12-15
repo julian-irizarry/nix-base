@@ -173,6 +173,25 @@ in
           })
           (windowRule "chrome" "^([Gg]oogle-chrome)$" { workspace = "2"; })
           (windowRule "discord" "^([Dd]iscord)$" { workspace = "3"; })
+
+          # No focus border when a window is alone: one tiled window on the
+          # workspace (w[tv1]) or a fullscreen/maximized one (f[1]).
+          {
+            name = "no-border-single";
+            match = {
+              float = false;
+              workspace = "w[tv1]";
+            };
+            border_size = 0;
+          }
+          {
+            name = "no-border-maximized";
+            match = {
+              float = false;
+              workspace = "f[1]";
+            };
+            border_size = 0;
+          }
         ];
       };
     };

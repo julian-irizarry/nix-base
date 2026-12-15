@@ -57,12 +57,15 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
           enable_builtin_templates = true;
           # v5 renamed the gtk template to gtk3/gtk4 and dropped spicetify from
           # the builtin catalog; wezterm/kitty are new and match our terminals.
+          # hyprland renders ~/.config/hypr/noctalia.lua (window border colors
+          # from the palette), loaded by hyprland.lua below.
           builtin_ids = [
             "gtk3"
             "gtk4"
             "qt"
             "wezterm"
             "kitty"
+            "hyprland"
           ];
         };
       };
@@ -239,6 +242,16 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
       hl.on("hyprland.start", function()
         hl.exec_cmd("noctalia")
       end)
+
+      -- Border colors from noctalia's hyprland template. The file is missing
+      -- until noctalia first renders it, so load it guarded; the Nix colors
+      -- below stand in until then. The template's post hook appends this
+      -- require to hyprland.lua unless the literal call is already present,
+      -- and hyprland.lua is a read-only store link, so keep it spelled out.
+      local ok, noctalia = pcall(function() return require("noctalia") end)
+      if ok and type(noctalia) == "table" and noctalia.apply_theme then
+        noctalia.apply_theme()
+      end
     '';
 
     settings.config = {
@@ -254,10 +267,22 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
           color = "rgba(1a1a1aee)";
         };
         blur.enabled = false;
-        dim_inactive = false;
+
+        # Focus cue: unfocused windows dim; the focused one gets a thin
+        # primary-colored border (inactive border matches the surface).
+        dim_inactive = true;
+        dim_strength = 0.3;
       };
 
-      general.border_size = 0;
+      general = {
+        border_size = 1;
+        # Eventide primary / surface. noctalia.lua overrides these from the
+        # active palette once rendered.
+        col = {
+          active_border = "rgb(a6c8ff)";
+          inactive_border = "rgb(000000)";
+        };
+      };
     };
   };
 }

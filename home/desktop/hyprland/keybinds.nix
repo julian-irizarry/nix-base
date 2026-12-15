@@ -59,10 +59,18 @@ in
 
       # Hyprspace registers hl.plugin.overview.* only once loaded; the
       # functions act immediately, so the bind wraps them in a function.
-      (bind "SUPER + Super_L" ''
-        function()
-          if hl.plugin.overview then hl.plugin.overview.toggle() end
-        end'')
+      # release = true: fire on a bare Super tap only, not when Super is held
+      # as the modifier for another bind (e.g. SUPER + 1).
+      {
+        _args = [
+          "SUPER + Super_L"
+          (inline ''
+            function()
+              if hl.plugin.overview then hl.plugin.overview.toggle() end
+            end'')
+          { release = true; }
+        ];
+      }
 
       (exec "SUPER + Space" "noctalia msg panel-toggle launcher")
     ];

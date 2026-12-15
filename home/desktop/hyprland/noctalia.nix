@@ -205,7 +205,7 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
 
   wayland.windowManager.hyprland = {
     # extraConfig renders after HM's own hyprland.start hook (systemd env
-    # activation), so the shell starts once the session env is exported.
+    # activation, when enabled), so the shell starts after it.
     extraConfig = lib.mkAfter ''
       hl.on("hyprland.start", function()
         hl.exec_cmd("noctalia")

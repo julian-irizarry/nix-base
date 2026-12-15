@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  osConfig ? null,
   ...
 }:
 
@@ -37,6 +38,11 @@ in
       # Hyprland 0.57 dropped hyprlang: it reads only hyprland.lua and, when
       # that is missing, writes its own default config over our settings.
       configType = "lua";
+
+      # Under UWSM the start hook HM emits (stop + start hyprland-session.target)
+      # propagates the stop to graphical-session.target and ends the session
+      # seconds after login. UWSM already exports the env and owns the targets.
+      systemd.enable = !(osConfig.programs.hyprland.withUWSM or false);
 
       # Rendered as hl.plugin.load(...) at the top of hyprland.lua, so plugins
       # load during config parse instead of racing UWSM via exec-once.

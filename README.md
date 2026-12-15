@@ -163,17 +163,17 @@ Missing deps don't break noctalia — the affected widgets just show no data.
 | `my.font.size`                | int         | `13`                   | Font size                                                    |
 | `my.herdr.worktreesDirectory` | str or null | `null`                 | herdr `[worktrees] directory`; unset keeps the default       |
 | `my.herdr.newWorkspaceCwd`    | str or null | `null`                 | herdr `[terminal] new_workspace_cwd`; unset follows the pane |
+| `my.herdr.desktop.enable`     | bool        | `true`                 | Herdr desktop app (`herdr-desktop`), Linux and Apple Silicon |
 | `my.platform.nixGL.enable`    | bool        | `true`                 | GPU wrapping (auto-disabled on NixOS)                        |
 | `my.desktop.hyprland.enable`  | bool        | `false`                | Hyprland home config (keybinds, window rules, shell)         |
 | `my.desktop.hyprland.shell`   | enum        | `"noctalia"`           | Shell launched on hyprland login                             |
 
-### Sessionizer and the Herdr launcher
+### Sessionizer and the Herdr app
 
 The sessionizer is Linux-only: it ships as a vicinae extension built in the nix
-sandbox and dropped into `~/.local/share/vicinae/extensions/`. On macOS,
-home-manager installs a `Herdr.app` stub instead, which Raycast lists with the
-herdr icon and which runs herdr in wezterm through an interactive login shell,
-so the herdr server it may spawn gets the nix PATH.
+sandbox and dropped into `~/.local/share/vicinae/extensions/`. The Herdr
+desktop app (`my.herdr.desktop.enable`, on by default) installs `Herdr.app` on
+macOS, which Raycast lists, and a "Herdr" launcher entry on Linux.
 
 ## Development
 

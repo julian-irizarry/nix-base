@@ -111,6 +111,16 @@
           out so new workspaces follow the focused pane.
         '';
       };
+      desktop.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Install the Herdr desktop app (nixpkgs herdr-desktop): `herdr-app`
+          plus a "Herdr" launcher entry on Linux and Herdr.app on macOS. It
+          runs on herdr-core with its own settings, keys.json and mods; the
+          herdr CLI, its config.toml and plugins are separate and unaffected.
+        '';
+      };
     };
 
     vicinae = {

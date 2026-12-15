@@ -15,6 +15,34 @@
     "mOutline": "#444444",
     "mShadow": "#000000",
     "mHover": "#dabde2",
-    "mOnHover": "#3d2846"
+    "mOnHover": "#3d2846",
+    "terminal": {
+      "normal": {
+        "black": "#26233a",
+        "red": "#eb6f92",
+        "green": "#31748f",
+        "yellow": "#f6c177",
+        "blue": "#9ccfd8",
+        "magenta": "#c4a7e7",
+        "cyan": "#ebbcba",
+        "white": "#e0def4"
+      },
+      "bright": {
+        "black": "#6e6a86",
+        "red": "#eb6f92",
+        "green": "#31748f",
+        "yellow": "#f6c177",
+        "blue": "#9ccfd8",
+        "magenta": "#c4a7e7",
+        "cyan": "#ebbcba",
+        "white": "#e0def4"
+      },
+      "foreground": "#dddddd",
+      "background": "#000000",
+      "selectionFg": "#e0def4",
+      "selectionBg": "#403d52",
+      "cursorText": "#e0def4",
+      "cursor": "#524f67"
+    }
   }
 }

@@ -267,7 +267,11 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   omit the key instead; colorschemes moved from
   `noctalia/colorschemes/<N>/<N>.json` to `programs.noctalia.customPalettes`
   (rendered to `noctalia/palettes/<N>.json`) selected via
-  `theme.source = "custom"` + `theme.custom_palette`.
+  `theme.source = "custom"` + `theme.custom_palette`. A palette whose mode
+  lacks a `terminal` block is rejected whole (logged as "not found or
+  invalid") and noctalia silently uses the builtin palette. Workspace
+  `active_pill_size`/`inactive_pill_size` are lengths in multiples of pill
+  thickness (1.0 = dot), not v4's `pillSize`; that maps to `pill_scale`.
 - **Idle is noctalia's job now, not hypridle.** `[idle.behavior.lock]` and
   `[idle.behavior.screen-off]` in the noctalia config replace the
   `services.hypridle` block; `my.desktop.hyprland.idle.*` feeds them.

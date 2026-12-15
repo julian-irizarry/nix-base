@@ -90,7 +90,7 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
         background_opacity = 0.97;
       };
 
-      dock.enabled = true;
+      dock.enabled = false;
 
       system.monitor.enabled = true;
 
@@ -152,8 +152,11 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
           style = "regular";
           show_labels = false;
           hide_when_empty = false;
-          active_pill_size = 0.6;
-          inactive_pill_size = 0.6;
+          # Sizes are pill lengths in multiples of pill thickness: 1.0 draws
+          # inactive workspaces as dots, the active one as a wider pill.
+          pill_scale = 0.6;
+          inactive_pill_size = 1.0;
+          active_pill_size = 2.2;
           focused_color = "error";
           occupied_color = "on_surface";
           focused_output_only = false;

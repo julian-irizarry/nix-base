@@ -121,8 +121,9 @@ map("n", "<C-g>", "1<C-g>", { desc = "Show full file path + status" })
 map("n", "<leader>q", "<cmd>qa<CR>", { desc = "Quit all" })
 map("n", "<leader>Q", "<cmd>qa!<CR>", { desc = "Quit all (force)" })
 
--- Clear search highlights
-map("n", "<Esc>", "<cmd>nohlsearch<CR>", { desc = "Clear search highlights" })
+-- Multicursor (Neovim 0.13 built-in + <C-n>/<C-p>/<C-Up>/<C-Down>/<leader>A).
+-- Also owns <Esc>: clears cursors, else search highlights.
+require("configs.multicursor").setup()
 
 -- Gitsigns hunk navigation
 map("n", "[c", "<cmd>Gitsigns prev_hunk<CR>", { desc = "Prev hunk" })
@@ -131,5 +132,4 @@ map("n", "]c", "<cmd>Gitsigns next_hunk<CR>", { desc = "Next hunk" })
 local nomap = vim.keymap.del
 nomap("i", "<C-b>")
 nomap("i", "<C-e>")
-nomap("n", "<C-n>")
 nomap("n", "<leader>v")

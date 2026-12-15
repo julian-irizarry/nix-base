@@ -201,6 +201,7 @@ delivery = "herdr"
 
 [terminal]
 @newWorkspaceCwd@
+@defaultShell@
 # Patched herdr (ui-toggles): Shift+Enter reaches legacy panes as CSI-u so zsh
 # can bind it to autosuggest-accept.
 shift_enter_csi_u = true

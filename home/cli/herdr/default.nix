@@ -12,7 +12,7 @@ let
   # render only when set, so an unset option leaves herdr on its default.
   configToml =
     builtins.replaceStrings
-      [ "@worktrees@\n" "@newWorkspaceCwd@\n" ]
+      [ "@worktrees@\n" "@newWorkspaceCwd@\n" "@defaultShell@\n" ]
       [
         (lib.optionalString (cfg.worktreesDirectory != null) ''
           # New worktrees land in <directory>/<repo>/<branch>. The sources picker skips
@@ -26,6 +26,9 @@ let
           # is from the nix-base herdr patch; stock herdr ignores it.
           new_workspace_cwd = ${builtins.toJSON cfg.newWorkspaceCwd}
         '')
+        ''
+          default_shell = ${builtins.toJSON "${config.programs.fish.package}/bin/fish"}
+        ''
       ]
       (builtins.readFile ./config.toml);
 

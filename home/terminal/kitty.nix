@@ -11,7 +11,7 @@
     };
 
     settings = {
-      shell = "${pkgs.zsh}/bin/zsh --login";
+      shell = "${config.programs.fish.package}/bin/fish --login";
 
       hide_window_decorations = "yes";
       confirm_os_window_close = 0;

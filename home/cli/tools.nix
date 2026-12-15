@@ -35,14 +35,17 @@
   programs.fzf = {
     enable = true;
     enableZshIntegration = true;
+    enableFishIntegration = true;
   };
   programs.zoxide = {
     enable = true;
     enableZshIntegration = true;
+    enableFishIntegration = true;
   };
   programs.broot = {
     enable = true;
     enableZshIntegration = true;
+    enableFishIntegration = true;
   };
   programs.gh.enable = true;
   programs.home-manager.enable = true;

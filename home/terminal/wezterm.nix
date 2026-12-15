@@ -32,7 +32,7 @@
 
       local config = {}
 
-      config.default_prog = { '${pkgs.zsh}/bin/zsh', '--login' }
+      config.default_prog = { '${config.programs.fish.package}/bin/fish', '--login' }
 
       config.term = 'wezterm'
 

@@ -71,7 +71,8 @@ Only values that genuinely differ between consumers are options. Everything else
 - `my.zsh.extraInitFragments` — list of shell snippets concatenated at the **end**
   of the generated `.zshrc`. Primary secret-wiring mechanism (e.g. `op read` at
   shell init). Graceful fallback when `op` is missing is the fragment author's job.
-- `my.nh.homeConfiguration` — `homeConfigurations` name the zsh `hms` helper
+  zsh only: fish (the interactive shell in every terminal) never runs these.
+- `my.nh.homeConfiguration` — `homeConfigurations` name the fish and zsh `hms` helpers
   passes to `nh home switch -c`; defaults to the system string (mkHome's keys).
   Under NixOS-integrated home-manager (`osConfig` set) `hms` uses
   `nh os switch` instead. Consumers point `programs.nh.flake` at their checkout.
@@ -172,6 +173,16 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   per fresh machine. An earlier activation hook did this automatically via
   `sudo chsh` but was removed — it prompted for a password on every switch and
   broke non-interactive activations.
+- **fish is the interactive shell; zsh stays the login shell.** kitty, wezterm,
+  and herdr (`default_shell`, an `@defaultShell@` line in its template) start
+  `programs.fish.package`. zsh keeps its full config for SSH, scripts, and
+  Claude Code (`CLAUDE_CODE_SHELL` pins it, since herdr sets `SHELL` to fish in
+  its panes). Shared aliases and env vars go in `home/shell/common.nix`
+  (`home.shellAliases` / `home.sessionVariables`), not in one shell's module.
+  nixpkgs fish reads its own `etc/fish`, not `/etc/fish`, so `fish.nix` sources
+  Determinate's `nix-daemon.fish` itself. oh-my-posh's fish streaming runs
+  `/bin/kill` and `rm` every prompt (~60 ms on darwin); it's kept because it
+  cuts big-repo prompts from seconds to ~230 ms.
 - **`initContent` ordering matters.** `home/shell/zsh.nix` uses `lib.mkMerge`
   with `mkBefore` (sources `.zshenv.local`), the default slot (bindkeys, completion
   zstyles, widgets, sources `.zshrc.local`), and `mkAfter` (concatenates
@@ -232,7 +243,8 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   `ui.tab_bar_right` entries that stock herdr's config parser rejects, unfilled
   popups, no prefix-mode hint bar, focused pane borders in `peach`, and
   Shift+Enter sent as `\e[13;2u` to panes with no keyboard protocol so zsh's
-  autosuggest-accept binding works, the Go to navigator's selected row in the
+  autosuggest-accept binding works (fish negotiates the kitty protocol itself),
+  the Go to navigator's selected row in the
   active tab colors with tinted icons, and `q` closing popups and navigate
   mode when no text field has focus) with `doCheck = false`
   because upstream tests assert the stock colors. When a nixpkgs bump moves
@@ -240,7 +252,8 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   `config.toml` is a template (`home/cli/herdr/config.toml`) rendered to a
   read-only `~/.config/herdr/config.toml`, so herdr's settings UI can't save to
   it; edit the template. Machine-specific keys are `@marker@` lines filled from
-  `my.herdr.{worktreesDirectory,newWorkspaceCwd}` and omitted when null. The
+  `my.herdr.{worktreesDirectory,newWorkspaceCwd}` and omitted when null, plus
+  `@defaultShell@`, always rendered with the fish store path. The
   GitHub plugins (gitview, herdr-plus, herdr-splits) are still installed by
   hand. On Linux the default session's server runs as the
   `herdr` user service (`OOMPolicy=continue`, `ExitType=cgroup` for live

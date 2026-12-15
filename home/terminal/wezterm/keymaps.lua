@@ -49,7 +49,7 @@ end
 -- normal/global keybindings
 function M.keymaps()
 	local keys = {
-		{ key = "Enter", mods = "SHIFT", action = act.SendString("\x1b[13;2u") }, -- shift+enter for zsh autosuggestions
+		{ key = "Enter", mods = "SHIFT", action = act.SendString("\x1b[13;2u") }, -- shift+enter accepts zsh and fish autosuggestions
 		{ key = "u", mods = "CTRL", action = act.SendString("\x15") },
 
 		-- Opacity toggles (events are in wezterm.lua)

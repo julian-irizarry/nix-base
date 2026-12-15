@@ -83,8 +83,11 @@ Activate: `sudo nixos-rebuild switch --flake .#workstation`
 
 Activate: `home-manager switch --flake .#x86_64-linux` or `.#aarch64-darwin`
 
-Set `programs.nh.flake` to your consumer checkout and the zsh `hms` helper
-prefills `nh home switch` for the current system from any directory.
+Set `programs.nh.flake` to your consumer checkout and the `hms` helper (fish
+and zsh) prefills `nh home switch` for the current system from any directory.
+
+kitty, wezterm, and herdr start fish. The login shell stays zsh, which also
+remains configured for SSH sessions, scripts, and Claude Code's Bash tool.
 
 ### Without the helpers
 
@@ -155,7 +158,7 @@ Missing deps don't break noctalia — the affected widgets just show no data.
 | `my.git.signingKey`           | str or null | `null`                 | SSH/GPG signing key                                          |
 | `my.git.signingFormat`        | enum        | `"ssh"`                | openpgp, ssh, x509                                           |
 | `my.git.extraIncludes`        | list        | `[]`                   | Conditional gitconfig includes                               |
-| `my.zsh.extraInitFragments`   | list        | `[]`                   | Shell snippets appended to .zshrc                            |
+| `my.zsh.extraInitFragments`   | list        | `[]`                   | Shell snippets appended to .zshrc (zsh only, not fish)       |
 | `my.nh.homeConfiguration`     | str         | current system         | homeConfigurations name `hms` switches                       |
 | `my.ssh.extraHosts`           | attrs       | `{}`                   | SSH matchBlocks                                              |
 | `my.font.nerdFamily`          | str         | `"fira-code"`          | Nerd font attr name                                          |

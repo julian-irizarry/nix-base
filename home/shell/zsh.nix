@@ -7,13 +7,7 @@
 }:
 
 let
-  # NixOS-integrated home-manager has no standalone generation to switch;
-  # the system switch rebuilds it.
-  switchCommand =
-    if osConfig != null then
-      "nh os switch \${NH_FLAKE:-.}"
-    else
-      "nh home switch \${NH_FLAKE:-.} -c ${config.my.nh.homeConfiguration}";
+  switchCommand = import ./nh-switch.nix { inherit config osConfig; };
 
   zshCustomPrefix = "oh-my-zsh";
   # Stage a third-party plugin's source into $ZSH_CUSTOM/plugins/<plugin>/ so
@@ -59,7 +53,9 @@ in
     oh-my-zsh = {
       enable = true;
       custom = "${config.xdg.dataHome}/${zshCustomPrefix}";
-      theme = "robbyrussell";
+      # oh-my-posh owns the prompt. A theme whose PROMPT calls git_prompt_info
+      # makes oh-my-zsh run git status in the background on every prompt.
+      theme = "";
       plugins = [
         "git"
         "ssh"
@@ -90,16 +86,6 @@ in
       searchDownKey = [ "^N" ];
     };
 
-    shellAliases = {
-      nd = "nix develop -vvv";
-      ls = "eza -a --icons=always";
-      ll = "eza -lhag --icons=always";
-      diff = "diff --color=auto";
-      ip = "ip -color=auto";
-    };
-
-    sessionVariables.GTEST_COLOR = "1";
-
     initContent = lib.mkMerge [
       (lib.mkBefore ''
         [ -f "$HOME/.zshenv.local" ] && source "$HOME/.zshenv.local"
@@ -124,7 +110,7 @@ in
 
         # Prefills the command so extra flags (e.g. `-- --override-input ...`)
         # can be appended. Uses NH_FLAKE, or the current directory if unset.
-        hms() { print -z "${switchCommand}"; }
+        hms() { print -z "${switchCommand "\${NH_FLAKE:-.}"}"; }
 
         [ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"
       ''

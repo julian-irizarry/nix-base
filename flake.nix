@@ -36,15 +36,6 @@
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Source only: built against nixpkgs' hyprland via
-    # pkgs.hyprlandPlugins.hyprspace.overrideAttrs. Pinned to the commit
-    # Hyprspace's hyprpm.toml lists for Hyprland 0.56; master tracks
-    # Hyprland git and breaks against releases. Re-pin when nixpkgs moves
-    # hyprland to a new minor.
-    hyprspace = {
-      url = "github:KZDKM/Hyprspace/96a3b958a05a8942d26a5ec510f60217d63a7dce";
-      flake = false;
-    };
     # mbx: shared rustc output cache and pruned target/ dirs across checkouts.
     mr-boxington = {
       url = "github:jdx/mr-boxington";

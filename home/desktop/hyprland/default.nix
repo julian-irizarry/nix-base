@@ -2,18 +2,15 @@
   config,
   lib,
   pkgs,
-  nixBaseInputs,
   ...
 }:
 
 let
   cfg = config.my.desktop.hyprland;
   kb = import ./keybinds.nix { inherit pkgs; };
-  hyprspace = pkgs.hyprlandPlugins.hyprspace.overrideAttrs {
-    version = "0-unstable-${builtins.substring 0 7 nixBaseInputs.hyprspace.rev}";
-    src = nixBaseInputs.hyprspace;
-  };
-  allPlugins = [ hyprspace ] ++ cfg.plugins;
+  # Comes from nixpkgs, which bumps it together with hyprland: plugins are
+  # ABI-locked to the compositor they were built against.
+  allPlugins = [ pkgs.hyprlandPlugins.hyprspace ] ++ cfg.plugins;
   # HM's plugins option uses exec-once which races with UWSM. Write
   # plugin directives to a separate file and source it — sourceFirst
   # ensures source lines land before keybinds in the generated config.
@@ -74,7 +71,7 @@ in
           enabled = true;
           bezier = [ "ease, 0.25, 0.1, 0.25, 1.0" ];
           animation = [
-            "workspaces, 1, 4, ease, slidefade"
+            "workspaces, 0"
             "windows, 1, 3, ease"
             "fade, 1, 4, ease"
           ];

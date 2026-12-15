@@ -34,6 +34,9 @@ in
 
     interactiveShellInit = ''
       set -g fish_greeting
+      # zsh's fast-syntax-highlighting colors commands green and keywords yellow.
+      set -g fish_color_command green
+      set -g fish_color_keyword yellow
       __osc7_cwd
       test -f ${localConfig}; and source ${localConfig}
     '';

@@ -33,6 +33,7 @@ in
     '';
 
     interactiveShellInit = ''
+      set -g fish_greeting
       __osc7_cwd
       test -f ${localConfig}; and source ${localConfig}
     '';

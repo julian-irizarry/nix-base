@@ -80,6 +80,8 @@ Only values that genuinely differ between consumers are options. Everything else
   differ per machine; null omits the key so herdr uses its default.
 - `my.ssh.extraHosts` — attrset of matchBlock specs, rendered to
   `~/.ssh/config.d/hm-hosts` (not `~/.ssh/config` — see SSH gotcha below).
+- `my.ssh.onePassword.enable` — write the 1Password SSH agent `IdentityAgent`
+  snippet to `~/.ssh/config.d/identity-agent`. Default `false`.
 - `my.font.{nerdFamily,name,size}` — `nerdFamily` indexes `pkgs.nerd-fonts.*`;
   `name` is the rendered family name terminals/editors reference. They must match.
 - `my.desktop.hyprland.{enable,shell}` — enable the Hyprland home config
@@ -141,15 +143,17 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
 - **SSH config is not owned by home-manager.** `latticectl` writes to
   `~/.ssh/config`, so `home/network/ssh.nix` renders `my.ssh.extraHosts` to
   `~/.ssh/config.d/hm-hosts` and expects the user to `Include config.d/*`
-  once at the top of `~/.ssh/config` so both `hm-hosts` and `identity-agent` are
-  picked up. Do **not** switch this to `programs.ssh` — latticectl will clobber it.
-- **1Password SSH agent is wired automatically.** `home/platform/linux.nix` and
-  `home/platform/darwin.nix` each write a `~/.ssh/config.d/identity-agent` snippet
-  with the platform-specific `IdentityAgent` socket path (Linux:
-  `~/.1password/agent.sock`, macOS:
+  once at the top of `~/.ssh/config` so `hm-hosts` (and `identity-agent`, when
+  enabled) are picked up. Do **not** switch this to `programs.ssh` — latticectl
+  will clobber it.
+- **1Password SSH agent is opt-in.** With `my.ssh.onePassword.enable = true`
+  (default `false`), `home/platform/linux.nix` and `home/platform/darwin.nix` each
+  write a `~/.ssh/config.d/identity-agent` snippet with the platform-specific
+  `IdentityAgent` socket path (Linux: `~/.1password/agent.sock`, macOS:
   `~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock`). The 1Password
-  app must be running with SSH agent enabled for it to resolve. Consumers that don't
-  use 1Password simply get a dead socket path, which OpenSSH tolerates.
+  app must be running with SSH agent enabled for it to resolve. Left off, ssh uses
+  ordinary keys. The 1Password app and CLI are still installed on NixOS either way
+  (`nixos/programs/default.nix`).
 - **Determinate owns nix.conf when enabled.** When `sys.determinate.enable = true`,
   `nixos/nix/default.nix` does not emit `experimental-features`,
   `auto-optimise-store`, or `nix.gc` — Determinate manages those via

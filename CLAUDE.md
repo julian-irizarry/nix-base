@@ -95,6 +95,13 @@ Only values that genuinely differ between consumers are options. Everything else
 Only values that genuinely differ between NixOS consumers are options.
 Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded.
 
+- `sys.role` — `"workstation"` (default) or `"server"`. Server leaves out COSMIC
+  (its default follows the role), PipeWire, rtkit, the 1Password app, Chromium,
+  Obsidian and libvirt; swaps NetworkManager for systemd-networkd; and defaults
+  the kernel to `pkgs.linuxPackages` (LTS) instead of `linuxPackages_latest`.
+  An assertion rejects a server with any `sys.desktop.*` on. Gate new
+  desktop-only modules on the role too. Used by the nix-homelab servers; checked
+  by `checks.x86_64-linux.nixos-server`.
 - `sys.hostname` — maps to `networking.hostName`.
 - `sys.username` — primary user account, groups, shell.
 - `sys.timezone` — defaults to `"America/New_York"`.

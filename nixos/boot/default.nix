@@ -24,5 +24,7 @@
 
   boot.initrd.systemd.fido2.enable = lib.mkIf config.sys.boot.fido2Unlock.enable true;
 
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  boot.kernelPackages = lib.mkDefault (
+    if config.sys.role == "server" then pkgs.linuxPackages else pkgs.linuxPackages_latest
+  );
 }

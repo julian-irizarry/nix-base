@@ -1,6 +1,6 @@
-{ ... }:
+{ config, lib, ... }:
 
-{
+lib.mkIf (config.sys.role == "workstation") {
   services.pipewire = {
     enable = true;
     alsa.enable = true;

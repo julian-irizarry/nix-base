@@ -101,6 +101,7 @@ home-manager-in-NixOS wiring.
 
 | Option                           | Type        | Default              | Description                                            |
 | -------------------------------- | ----------- | -------------------- | ------------------------------------------------------ |
+| `sys.role`                       | enum        | `"workstation"`      | `"server"`: no desktop, audio, GUI apps or libvirt     |
 | `sys.hostname`                   | str         | —                    | `networking.hostName`                                  |
 | `sys.username`                   | str         | —                    | Primary user (groups: wheel, networkmanager, libvirtd) |
 | `sys.timezone`                   | str         | `"America/New_York"` | `time.timeZone`                                        |
@@ -126,11 +127,12 @@ home-manager-in-NixOS wiring.
 | `sys.determinate.enable`         | bool        | `false`              | Use Determinate Nix instead of upstream nix            |
 | `sys.boot.loader`                | enum        | `"systemd-boot"`     | Bootloader; "grub" enables cryptodisk                  |
 | `sys.boot.fido2Unlock.enable`    | bool        | `false`              | YubiKey LUKS auto-unlock in initrd                     |
-| `sys.desktop.cosmic.enable`      | bool        | `true`               | COSMIC desktop + greeter                               |
+| `sys.desktop.cosmic.enable`      | bool        | role is workstation  | COSMIC desktop + greeter                               |
 | `sys.desktop.hyprland.enable`    | bool        | `false`              | Hyprland compositor + portal (+ noctalia cachix)       |
 
-**Hardcoded** (always enabled): PipeWire, NetworkManager, fwupd, firewall,
-polkit, 1Password, Chromium, Obsidian, libvirt, flakes, zsh. COSMIC is on
+**Hardcoded** (always enabled): fwupd, firewall, polkit, flakes, zsh. On
+workstations (the default `sys.role`) also PipeWire, NetworkManager, 1Password,
+Chromium, Obsidian and libvirt; servers get systemd-networkd instead. COSMIC is on
 by default but now gated via `sys.desktop.cosmic.enable`; hyprland may be
 enabled alongside it and the greeter lists both sessions.
 

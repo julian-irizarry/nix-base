@@ -218,6 +218,43 @@
         ];
       };
 
+      nixosSmokeConfigServer = mkSystem {
+        system = "x86_64-linux";
+        modules = [
+          (
+            { lib, config, ... }:
+            {
+              sys.hostname = "smoke-test-server";
+              sys.username = "smoke-test-server";
+              sys.role = "server";
+
+              fileSystems."/" = {
+                device = "/dev/null";
+                fsType = "tmpfs";
+              };
+
+              assertions = [
+                {
+                  assertion =
+                    !(
+                      config.services.pipewire.enable
+                      || config.services.desktopManager.cosmic.enable
+                      || config.networking.networkmanager.enable
+                      || config.virtualisation.libvirtd.enable
+                      || config.programs._1password-gui.enable
+                    );
+                  message = "expected sys.role = \"server\" to leave out desktop services";
+                }
+                {
+                  assertion = config.networking.useNetworkd;
+                  message = "expected sys.role = \"server\" to use systemd-networkd";
+                }
+              ];
+            }
+          )
+        ];
+      };
+
       nixosVmTest = import ./nixos/tests {
         inherit
           nixpkgs
@@ -274,6 +311,7 @@
           nixos = nixosSmokeConfig.config.system.build.toplevel;
           nixos-determinate = nixosSmokeConfigDeterminate.config.system.build.toplevel;
           nixos-hibernate = nixosSmokeConfigHibernate.config.system.build.toplevel;
+          nixos-server = nixosSmokeConfigServer.config.system.build.toplevel;
           nixos-vm = nixosVmTest;
           hyprland-config = hyprlandConfigCheck system;
         }

@@ -1,7 +1,21 @@
-{ lib, ... }:
+{ config, lib, ... }:
 
 {
   options.sys = {
+    role = lib.mkOption {
+      type = lib.types.enum [
+        "workstation"
+        "server"
+      ];
+      default = "workstation";
+      description = ''
+        "server" leaves out everything a headless machine has no use for:
+        desktops, PipeWire, the 1Password app, GUI apps, libvirt and
+        NetworkManager (systemd-networkd with DHCP instead), and defaults
+        the kernel to the LTS series.
+      '';
+    };
+
     hostname = lib.mkOption {
       type = lib.types.str;
       description = "System hostname. Maps to networking.hostName.";
@@ -187,7 +201,8 @@
     desktop = {
       cosmic.enable = lib.mkOption {
         type = lib.types.bool;
-        default = true;
+        default = config.sys.role == "workstation";
+        defaultText = lib.literalExpression ''config.sys.role == "workstation"'';
         description = ''
           Enable the COSMIC desktop environment (services.desktopManager.cosmic
           plus cosmic-greeter).

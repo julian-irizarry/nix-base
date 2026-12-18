@@ -1,4 +1,9 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   users.users.${config.sys.username} = {
@@ -6,10 +11,12 @@
     shell = pkgs.zsh;
     extraGroups = [
       "wheel"
-      "networkmanager"
-      "libvirtd"
       "video"
       "render"
+    ]
+    ++ lib.optionals (config.sys.role == "workstation") [
+      "networkmanager"
+      "libvirtd"
     ];
   };
 

@@ -2,6 +2,37 @@
 
 {
   options.my = {
+    gui.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Install the graphical pieces: COSMIC and Vicinae config, the
+        sessionizer, the Herdr desktop app, kitty, wezterm, Nerd Fonts, VS Code
+        and wl-clipboard. Turn off on headless machines; the shells, editor,
+        tmux, herdr and CLI tools stay.
+      '';
+    };
+
+    debugTools.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Add system debugging and diagnostics tools: tracers and debuggers,
+        process, disk and network inspection, hardware health and load
+        generators. Linux only.
+      '';
+    };
+
+    toolchains.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Add compilers and build tools beyond the base set (which already has
+        rustup, make, pkg-config, LLVM and the language servers): gcc, cmake,
+        Go and Python.
+      '';
+    };
+
     nh.homeConfiguration = lib.mkOption {
       type = lib.types.str;
       default = pkgs.stdenv.hostPlatform.system;

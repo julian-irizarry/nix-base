@@ -61,7 +61,7 @@ let
     }
   );
 in
-lib.mkIf cfg.enableSessionizer (
+lib.mkIf (cfg.enableSessionizer && config.my.gui.enable) (
   lib.mkMerge [
     { xdg.configFile."vicinae/sessionizer.json".source = sessionizerJson; }
 

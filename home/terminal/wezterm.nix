@@ -1,10 +1,11 @@
 {
   config,
   pkgs,
+  lib,
   ...
 }:
 
-{
+lib.mkIf config.my.gui.enable {
   programs.wezterm = {
     enable = true;
     package =

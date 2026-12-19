@@ -114,6 +114,6 @@
       lshw
       dmidecode
       powertop
-      wl-clipboard
-    ];
+    ]
+    ++ lib.optionals (pkgs.stdenv.hostPlatform.isLinux && config.my.gui.enable) [ wl-clipboard ];
 }

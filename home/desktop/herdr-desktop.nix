@@ -11,7 +11,11 @@
 # it for x86_64-linux, aarch64-linux and aarch64-darwin, and patches out the
 # in-app updater, so nix owns updates.
 lib.mkIf
-  (config.my.herdr.desktop.enable && lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.herdr-desktop)
+  (
+    config.my.gui.enable
+    && config.my.herdr.desktop.enable
+    && lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.herdr-desktop
+  )
   {
     home.packages = [ pkgs.herdr-desktop ];
   }

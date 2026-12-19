@@ -155,6 +155,9 @@ Missing deps don't break noctalia — the affected widgets just show no data.
 
 | Option                        | Type        | Default                | Description                                                  |
 | ----------------------------- | ----------- | ---------------------- | ------------------------------------------------------------ |
+| `my.gui.enable`               | bool        | `true`                 | Graphical apps, terminals and fonts; off for headless hosts  |
+| `my.debugTools.enable`        | bool        | `false`                | Tracers, debuggers, disk/network/hardware tools (Linux)      |
+| `my.toolchains.enable`        | bool        | `false`                | gcc, cmake, Go and Python on top of the base toolchain       |
 | `my.git.userName`             | str         | —                      | Git user.name                                                |
 | `my.git.userEmail`            | str         | —                      | Git user.email                                               |
 | `my.git.signingKey`           | str or null | `null`                 | SSH/GPG signing key                                          |
@@ -172,6 +175,15 @@ Missing deps don't break noctalia — the affected widgets just show no data.
 | `my.platform.nixGL.enable`    | bool        | `true`                 | GPU wrapping (auto-disabled on NixOS)                        |
 | `my.desktop.hyprland.enable`  | bool        | `false`                | Hyprland home config (keybinds, window rules, shell)         |
 | `my.desktop.hyprland.shell`   | enum        | `"noctalia"`           | Shell launched on hyprland login                             |
+
+### Headless machines
+
+Servers built with `mkSystem` and `sys.role = "server"` can still take
+`homeModules`. Set `my.gui.enable = false` to keep the shells, prompt, neovim,
+tmux, herdr and CLI tools while leaving out COSMIC and Vicinae config, the
+sessionizer, the Herdr app, kitty, wezterm, Nerd Fonts, VS Code and
+wl-clipboard. `my.debugTools.enable` and `my.toolchains.enable` add the
+diagnostics and compilers useful on a box you SSH into.
 
 ### Sessionizer and the Herdr app
 

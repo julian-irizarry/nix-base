@@ -1,6 +1,11 @@
-{ config, pkgs, ... }:
-
 {
+  config,
+  pkgs,
+  lib,
+  ...
+}:
+
+lib.mkIf config.my.gui.enable {
   programs.kitty = {
     enable = true;
     package = if config.my.platform.nixGL.enable then config.lib.nixGL.wrap pkgs.kitty else pkgs.kitty;

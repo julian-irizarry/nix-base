@@ -8,7 +8,7 @@
 let
   fontPkg = pkgs.nerd-fonts.${config.my.font.nerdFamily} or null;
 in
-{
+lib.mkIf config.my.gui.enable {
   assertions = [
     {
       assertion = fontPkg != null;

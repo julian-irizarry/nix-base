@@ -249,9 +249,43 @@
                   assertion = config.networking.useNetworkd;
                   message = "expected sys.role = \"server\" to use systemd-networkd";
                 }
+                (
+                  let
+                    hm = config.home-manager.users.smoke-test-server;
+                    names = map lib.getName hm.home.packages;
+                  in
+                  {
+                    assertion =
+                      !(
+                        hm.programs.kitty.enable
+                        || hm.programs.wezterm.enable
+                        || hm.programs.vscode.enable
+                        || hm.programs.vicinae.enable
+                        || lib.elem "wl-clipboard" names
+                      )
+                      && lib.all (p: lib.elem p names) [
+                        "strace"
+                        "gdb"
+                        "gcc-wrapper"
+                        "go"
+                      ]
+                      && hm.programs.zsh.enable
+                      && hm.programs.neovim.enable;
+                    message = "expected the headless home profile: no GUI apps, debug tools and toolchains in";
+                  }
+                )
               ];
             }
           )
+        ];
+        homeModules = [
+          {
+            my.git.userName = "smoke";
+            my.git.userEmail = "smoke@example.com";
+            my.gui.enable = false;
+            my.debugTools.enable = true;
+            my.toolchains.enable = true;
+          }
         ];
       };
 

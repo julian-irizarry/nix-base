@@ -63,6 +63,14 @@ arg to add more.
 Only values that genuinely differ between consumers are options. Everything else
 (aliases, plugins, tool list, kitty/tmux/nvim configs) stays hardcoded.
 
+- `my.gui.enable` — default `true`. Off leaves out every graphical piece: COSMIC
+  and Vicinae config, the sessionizer, the Herdr app, kitty, wezterm, fonts,
+  VS Code and wl-clipboard. Gate new graphical home modules on it. Used with
+  `sys.role = "server"` for headless hosts; checked by `nixos-server`.
+- `my.debugTools.enable` / `my.toolchains.enable` — default `false`.
+  `home/cli/debug.nix` (Linux-only tracing, network, disk and hardware tools)
+  and `home/cli/toolchains.nix` (gcc, cmake, Go, Python on top of the base
+  rustup/make/LLVM set in `tools.nix`).
 - `my.git.{userName,userEmail,signingKey,signingFormat,extraIncludes}` — identity
   and signing. `signingFormat` defaults to `"ssh"` (matches Anduril's flow).
 - `my.nix.{extraNixPath,extraExperimentalFeatures,extraSubstituters,extraTrustedPublicKeys,extraSettings}`

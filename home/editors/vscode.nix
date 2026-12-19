@@ -5,7 +5,7 @@
   ...
 }:
 
-{
+lib.mkIf config.my.gui.enable {
   programs.vscode = {
     enable = true;
 

@@ -1,6 +1,11 @@
-{ pkgs, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 
-lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && config.my.gui.enable) {
   # home-manager overrides NIX_XDG_DESKTOP_PORTAL_DIR to its per-user profile
   # path so xdg-desktop-portal only sees portals installed there. Adding the
   # cosmic portal package here puts cosmic.portal into that search path.

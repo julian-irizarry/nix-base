@@ -5,7 +5,7 @@
   ...
 }:
 
-lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && config.my.gui.enable) {
   # Vicinae — Raycast-style launcher for Linux. The module comes from the
   # vicinae flake input (see lib/mkHome.nix). We pin package to pkgs.vicinae
   # so builds skip the upstream cachix and cache through nixpkgs instead;

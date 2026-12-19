@@ -200,7 +200,6 @@ lib.mkIf (cfg.enable && cfg.shell == "noctalia" && pkgs.stdenv.hostPlatform.isLi
           bands = 24;
           mirrored = false;
           centered = true;
-          show_when_idle = true;
           color_1 = "primary";
         };
 

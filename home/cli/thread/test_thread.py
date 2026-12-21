@@ -24,7 +24,7 @@ def sh(*args, cwd):
     subprocess.run(args, cwd=cwd, check=True, capture_output=True)
 
 
-class ThreadTest(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -71,6 +71,7 @@ class ThreadTest(unittest.TestCase):
         self.assertEqual(result["error"]["code"], code, result)
         return result
 
+class ThreadTest(Base):
     def test_new_creates_layout(self):
         data = self.ok("new", "--title", "Customize Herdr!")
         root = Path(data["root"])
@@ -126,6 +127,12 @@ class ThreadTest(unittest.TestCase):
         self.ok("add", "nix-base", cwd=root)
         self.ok("add", "herdr-app", cwd=root / "nix-base")
         self.assertEqual([c["key"] for c in thread.load("a")["checkouts"]], ["nix-base", "herdr-app"])
+
+    def test_missing_thread_leaves_no_folder(self):
+        self.err("not_found", "add", "nix-base", "--thread", "ghost")
+        self.err("not_found", "archive", "ghost")
+        self.err("not_found", "restore", "ghost")
+        self.assertFalse((self.threads / "ghost").exists())
 
     def test_add_outside_thread_needs_flag(self):
         self.err("invalid", "add", "nix-base")
@@ -202,6 +209,135 @@ class ThreadTest(unittest.TestCase):
         self.assertEqual(self.ok("list"), [])
         self.assertEqual(len(self.ok("list", "--include-archived")), 1)
         self.err("conflict", "add", "nix-base", "--thread", "a")
+
+
+class ArchiveTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.ok("new", "--title", "A")
+        self.nb = Path(self.ok("add", "nix-base", "--thread", "a")["path"])
+        self.ha = Path(self.ok("add", "herdr-app", "--thread", "a")["path"])
+
+    def git_out(self, *args, cwd):
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, path, name):
+        (path / name).write_text(name)
+        sh("git", "add", name, cwd=path)
+        sh("git", "commit", "-q", "-m", name, cwd=path)
+
+    def blockers(self, result, key):
+        checkouts = result["error"]["details"]["checkouts"]
+        return next(c for c in checkouts if c["key"] == key)["blockers"]
+
+    def test_clean_archive_keeps_branches_and_docs(self):
+        self.commit(self.nb, "work")
+        head = self.git_out("rev-parse", "HEAD", cwd=self.nb)
+        (self.nb / "build.log").write_text("ignored")
+        (self.sources / "nix-base" / ".git" / "info" / "exclude").write_text("*.log\n")
+        data = self.ok("archive", "a")
+        self.assertEqual(data["state"], "archived")
+        self.assertFalse(self.nb.exists())
+        self.assertFalse(self.ha.exists())
+        self.assertTrue((self.threads / "a" / "HANDOFF.md").exists())
+        source = self.sources / "nix-base"
+        self.assertEqual(self.git_out("rev-parse", "threads/a/nix-base", cwd=source), head)
+        self.assertEqual(self.git_out("rev-parse", "refs/threads/a/nix-base", cwd=source), head)
+        manifest = thread.load("a")
+        self.assertEqual(manifest["checkouts"][0]["archived_head"], head)
+        self.assertIsNone(manifest["journal"])
+        self.assertEqual(self.ok("list"), [])
+
+    def test_dry_run_changes_nothing(self):
+        plan = self.ok("archive", "a", "--dry-run")
+        self.assertFalse(plan["blocked"])
+        self.assertEqual({c["action"] for c in plan["checkouts"]}, {"remove"})
+        self.assertTrue(self.nb.exists())
+        self.assertEqual(thread.load("a")["state"], "active")
+
+    def test_all_or_nothing(self):
+        (self.nb / "README").write_text("changed")
+        (self.ha / "new.txt").write_text("new")
+        result = self.err("blocked", "archive", "a")
+        self.assertIn("1 changed file: commit or stash them", self.blockers(result, "nix-base"))
+        self.assertIn(
+            "1 untracked file: commit, delete or gitignore them", self.blockers(result, "herdr-app")
+        )
+        self.assertTrue(self.nb.exists() and self.ha.exists())
+        self.assertEqual(thread.load("a")["state"], "active")
+
+    def test_running_program_blocks(self):
+        proc = subprocess.Popen(["sleep", "30"], cwd=self.nb)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        result = self.err("blocked", "archive", "a")
+        self.assertTrue(any("in use by sleep" in b for b in self.blockers(result, "nix-base")))
+
+    def test_other_branch_blocks(self):
+        sh("git", "switch", "-q", "-c", "side", cwd=self.nb)
+        result = self.err("blocked", "archive", "a")
+        self.assertIn("not on threads/a/nix-base: switch back to it", self.blockers(result, "nix-base"))
+
+    def test_unpushed_commits_only_warn(self):
+        plan = self.ok("archive", "a", "--dry-run")
+        warnings = next(c for c in plan["checkouts"] if c["key"] == "nix-base")["warnings"]
+        self.assertEqual(warnings, ["1 commit only on this machine"])
+
+    def test_archive_twice(self):
+        self.ok("archive", "a")
+        self.assertFalse(self.ok("archive", "a")["archived"])
+
+    def test_resumes_after_crash(self):
+        manifest = thread.load("a")
+        manifest["state"] = "archiving"
+        manifest["journal"] = {"op": "archive", "started_at": "then"}
+        thread.save(manifest)
+        sh("git", "worktree", "remove", str(self.nb), cwd=self.sources / "nix-base")
+        self.assertEqual(self.ok("list")[0]["journal"]["op"], "archive")
+        self.err("conflict", "restore", "a")
+        self.ok("archive", "a")
+        manifest = thread.load("a")
+        self.assertEqual(manifest["state"], "archived")
+        self.assertIn("archived_head", manifest["checkouts"][0])
+        self.assertFalse(self.ha.exists())
+
+    def test_restore(self):
+        self.commit(self.nb, "work")
+        self.ok("archive", "a")
+        data = self.ok("restore", "a")
+        self.assertEqual(data["state"], "active")
+        self.assertTrue((self.nb / "work").exists())
+        self.assertEqual(self.git_out("branch", "--show-current", cwd=self.ha), "threads/a/herdr-app")
+        self.err("conflict", "restore", "a")
+
+    def test_restore_reports_moved_branch(self):
+        self.ok("archive", "a")
+        other = self.home / "elsewhere"
+        sh("git", "worktree", "add", "-q", str(other), "threads/a/nix-base", cwd=self.sources / "nix-base")
+        self.commit(other, "later")
+        result = self.err("blocked", "restore", "a")
+        self.assertTrue(self.blockers(result, "nix-base")[0].startswith("threads/a/nix-base is checked out at"))
+        sh("git", "worktree", "remove", str(other), cwd=self.sources / "nix-base")
+        data = self.ok("restore", "a")
+        drift = next(c for c in data["checkouts"] if c["key"] == "nix-base")["drift"]
+        self.assertEqual(drift, {"ahead": 1, "behind": 0})
+        self.assertTrue((self.nb / "later").exists())
+
+    def test_restore_recreates_deleted_branch(self):
+        self.commit(self.nb, "work")
+        self.ok("archive", "a")
+        sh("git", "branch", "-q", "-D", "threads/a/nix-base", cwd=self.sources / "nix-base")
+        data = self.ok("restore", "a")
+        action = next(c for c in data["checkouts"] if c["key"] == "nix-base")["action"]
+        self.assertEqual(action, "restored from archive")
+        self.assertTrue((self.nb / "work").exists())
+
+    def test_restore_blocked_by_existing_folder(self):
+        self.ok("archive", "a")
+        self.nb.mkdir()
+        result = self.err("blocked", "restore", "a")
+        self.assertIn(f"{self.nb} already exists; move it away", self.blockers(result, "nix-base"))
+        self.assertFalse(self.ha.exists())
 
 
 if __name__ == "__main__":

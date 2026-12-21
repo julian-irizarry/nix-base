@@ -110,6 +110,12 @@ def locked(path):
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
+def thread_lock(slug):
+    # Check first: locking a missing thread would create its folder.
+    load(slug)
+    return locked(root_of(slug) / ".thread" / "lock")
+
+
 def read_generation():
     try:
         return int((state_dir() / "generation").read_text().strip() or 0)
@@ -405,7 +411,7 @@ def cmd_add(args):
     root = root_of(slug)
     branch = f"threads/{slug}/{key}"
     path = root / key
-    with locked(root / ".thread" / "lock"):
+    with thread_lock(slug):
         manifest = load(slug)
         if manifest["state"] != "active":
             raise ThreadError("conflict", f"thread {slug!r} is {manifest['state']}")
@@ -459,7 +465,229 @@ def cmd_add(args):
     return {"key": key, "repo": args.repo, "path": str(path), "branch": branch, "created": True}
 
 
+def processes_in(path):
+    """Processes whose cwd is inside path, or None when this system can't tell."""
+    path = str(Path(path).resolve())
+    inside = lambda cwd: cwd == path or cwd.startswith(path + "/")
+    found = []
+    if Path("/proc/self/cwd").exists():
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdigit() or int(entry.name) == os.getpid():
+                continue
+            try:
+                cwd = os.readlink(entry / "cwd")
+                name = (entry / "comm").read_text().strip()
+            except OSError:
+                continue
+            if inside(cwd):
+                found.append({"pid": int(entry.name), "name": name})
+        return found
+    try:
+        out = subprocess.run(["lsof", "-d", "cwd", "-Fpcn"], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        return None
+    pid = name = None
+    for line in out.splitlines():
+        tag, value = line[:1], line[1:]
+        if tag == "p":
+            pid = int(value)
+        elif tag == "c":
+            name = value
+        elif tag == "n" and pid != os.getpid() and inside(value):
+            found.append({"pid": pid, "name": name})
+    return found
+
+
+def plural(n, word):
+    return f"{n} {word}" if int(n) == 1 else f"{n} {word}s"
+
+
+DONE = {"remove": "removed", "checkout": "restored", "recreate_branch": "restored from archive"}
+
+
+def done(plan):
+    for c in plan["checkouts"]:
+        c["action"] = DONE.get(c.get("action"), c.get("action"))
+    return plan
+
+
+def public(item):
+    return {k: v for k, v in item.items() if k != "source"}
+
+
+def plan_result(slug, state, items):
+    return {
+        "slug": slug,
+        "state": state,
+        "blocked": any(i["blockers"] for i in items),
+        "checkouts": [public(i) for i in items],
+    }
+
+
+def inspect_for_archive(root, record):
+    path = root / record["key"]
+    item = {"key": record["key"], "repo": record["repo"], "blockers": [], "warnings": []}
+    try:
+        item["source"] = source = find_repo(record["repo"])
+    except ThreadError:
+        item["blockers"].append(f"repo {record['repo']} not found under the source roots")
+        return item
+    if not path.exists():
+        item["action"] = "already_removed"
+        return item
+    item["action"] = "remove"
+    wt = worktree_at(source, path)
+    if not wt:
+        item["blockers"].append(f"{path} isn't a worktree of {record['repo']}; move it away")
+        return item
+    item["head"] = wt["HEAD"]
+    if "locked" in wt:
+        item["blockers"].append("the worktree is locked: git worktree unlock")
+    if wt.get("branch") != f"refs/heads/{record['branch']}":
+        item["blockers"].append(f"not on {record['branch']}: switch back to it")
+    status = git("status", "--porcelain=v1", "-uall", cwd=path).stdout.splitlines()
+    changed = sum(1 for line in status if not line.startswith("??"))
+    untracked = len(status) - changed
+    if changed:
+        item["blockers"].append(f"{plural(changed, 'changed file')}: commit or stash them")
+    if untracked:
+        item["blockers"].append(f"{plural(untracked, 'untracked file')}: commit, delete or gitignore them")
+    if (path / ".gitmodules").exists():
+        item["blockers"].append("has submodules: git can't remove it safely")
+    users = processes_in(path)
+    if users is None:
+        item["warnings"].append("couldn't check for programs running inside it")
+    elif users:
+        names = ", ".join(f"{u['name']} ({u['pid']})" for u in users)
+        item["blockers"].append(f"in use by {names}: close them first")
+    local_only = git("rev-list", "--count", "HEAD", "--not", "--remotes", cwd=path).stdout.strip()
+    if local_only != "0":
+        item["warnings"].append(f"{plural(local_only, 'commit')} only on this machine")
+    return item
+
+
+def cmd_archive(args):
+    slug = args.slug or resolve_path(Path.cwd())
+    if not slug:
+        raise ThreadError("invalid", "not inside a thread; pass a slug", exit_code=2)
+    root = root_of(slug)
+    with thread_lock(slug):
+        manifest = load(slug)
+        if manifest["state"] == "archived":
+            return {**plan_result(slug, "archived", []), "archived": False}
+        items = [inspect_for_archive(root, c) for c in manifest["checkouts"]]
+        plan = plan_result(slug, manifest["state"], items)
+        if args.dry_run:
+            return plan
+        if plan["blocked"]:
+            raise ThreadError("blocked", f"can't archive {slug} yet", plan)
+        manifest["state"] = "archiving"
+        manifest["journal"] = manifest.get("journal") or {"op": "archive", "started_at": now()}
+        save(manifest)
+        for item, record in zip(items, manifest["checkouts"]):
+            source, path = item["source"], root / record["key"]
+            archive_ref = f"refs/threads/{slug}/{record['key']}"
+            if item["action"] == "remove":
+                # The ref keeps the commit reachable even if the branch is deleted later.
+                git("update-ref", archive_ref, item["head"], cwd=source)
+                record["archived_head"] = item["head"]
+                save(manifest)
+                git("worktree", "remove", str(path), cwd=source)
+                continue
+            if worktree_at(source, path):
+                git("worktree", "remove", str(path), cwd=source)
+            if "archived_head" not in record and ref_exists(source, f"refs/heads/{record['branch']}"):
+                head = git("rev-parse", f"refs/heads/{record['branch']}", cwd=source).stdout.strip()
+                git("update-ref", archive_ref, head, cwd=source)
+                record["archived_head"] = head
+        manifest["state"] = "archived"
+        manifest["journal"] = None
+        manifest["archived_at"] = now()
+        save(manifest)
+    bump_generation()
+    return {**done(plan), "state": "archived", "archived": True}
+
+
+def inspect_for_restore(slug, root, record):
+    path = root / record["key"]
+    branch = record["branch"]
+    item = {"key": record["key"], "repo": record["repo"], "branch": branch, "blockers": []}
+    try:
+        item["source"] = source = find_repo(record["repo"])
+    except ThreadError:
+        item["blockers"].append(f"repo {record['repo']} not found under the source roots")
+        return item
+    archive_ref = f"refs/threads/{slug}/{record['key']}"
+    wt = worktree_at(source, path)
+    if wt:
+        if wt.get("branch") == f"refs/heads/{branch}":
+            item["action"] = "already_restored"
+        else:
+            item["blockers"].append(f"{path} is a worktree on another branch")
+    elif path.exists():
+        item["blockers"].append(f"{path} already exists; move it away")
+    elif ref_exists(source, f"refs/heads/{branch}"):
+        elsewhere = branch_checkout(source, branch)
+        if elsewhere:
+            item["blockers"].append(f"{branch} is checked out at {elsewhere}")
+        item["action"] = "checkout"
+        archived = record.get("archived_head")
+        if archived and ref_exists(source, archived):
+            counts = git("rev-list", "--left-right", "--count", f"{archived}...refs/heads/{branch}", cwd=source)
+            behind, ahead = map(int, counts.stdout.split())
+            if ahead or behind:
+                item["drift"] = {"ahead": ahead, "behind": behind}
+    elif ref_exists(source, archive_ref):
+        item["action"] = "recreate_branch"
+    else:
+        item["blockers"].append(f"{branch} and {archive_ref} are both gone")
+    return item
+
+
+def cmd_restore(args):
+    slug = args.slug
+    root = root_of(slug)
+    with thread_lock(slug):
+        manifest = load(slug)
+        if manifest["state"] == "archiving":
+            raise ThreadError("conflict", f"{slug}'s archive didn't finish: run thread archive {slug}")
+        if manifest["state"] == "active":
+            raise ThreadError("conflict", f"{slug} isn't archived")
+        items = [inspect_for_restore(slug, root, c) for c in manifest["checkouts"]]
+        plan = plan_result(slug, manifest["state"], items)
+        if args.dry_run:
+            return plan
+        if plan["blocked"]:
+            raise ThreadError("blocked", f"can't restore {slug} yet", plan)
+        for item, record in zip(items, manifest["checkouts"]):
+            path, source = str(root / record["key"]), item["source"]
+            if item["action"] == "checkout":
+                git("worktree", "add", "--relative-paths", path, record["branch"], cwd=source)
+            elif item["action"] == "recreate_branch":
+                archive_ref = f"refs/threads/{slug}/{record['key']}"
+                git("worktree", "add", "--relative-paths", "-b", record["branch"], path, archive_ref, cwd=source)
+        manifest["state"] = "active"
+        manifest.pop("archived_at", None)
+        save(manifest)
+    bump_generation()
+    return {**done(plan), "state": "active"}
+
+
+def human_plan(data):
+    lines = []
+    for c in data["checkouts"]:
+        lines.append(f"{c['key']:<16} {c.get('action', 'blocked').replace('_', ' ')}")
+        lines += [f"  ✗ {b}" for b in c["blockers"]]
+        lines += [f"  ! {w}" for w in c.get("warnings", [])]
+        if c.get("drift"):
+            d = c["drift"]
+            lines.append(f"  ! branch moved since archive: {d['ahead']} new, {d['behind']} dropped")
+    return "\n".join(lines) or "no worktrees"
+
+
 def human(command, data):
+    if command in ("archive", "restore"):
+        return human_plan(data) + f"\n{data['slug']}: {data['state']}"
     if command == "list":
         if not data:
             return "no threads"
@@ -474,7 +702,8 @@ def human(command, data):
         lines = [f"{data['title']} ({data['slug']}, {data['state']})", data["root"]]
         for c in data["checkouts"]:
             if not c["exists"]:
-                lines.append(f"  {c['key']:<16} missing")
+                gone = "archived" if data["state"] == "archived" else "missing"
+                lines.append(f"  {c['key']:<16} {gone}")
                 continue
             marks = []
             if c.get("dirty"):
@@ -522,6 +751,14 @@ def parser():
     s.add_argument("--key", help="folder name (default: repo name)")
     s.add_argument("--base", help="ref to branch from (default: origin/HEAD, else HEAD)")
     s.add_argument("--request-id")
+
+    s = sub.add_parser("archive", help="remove a thread's worktrees, keeping its folder and branches")
+    s.add_argument("slug", nargs="?")
+    s.add_argument("--dry-run", action="store_true", help="only report what would happen")
+
+    s = sub.add_parser("restore", help="recreate an archived thread's worktrees")
+    s.add_argument("slug")
+    s.add_argument("--dry-run", action="store_true", help="only report what would happen")
     return p
 
 
@@ -533,6 +770,8 @@ COMMANDS = {
     "repos": cmd_repos,
     "new": cmd_new,
     "add": cmd_add,
+    "archive": cmd_archive,
+    "restore": cmd_restore,
 }
 
 
@@ -555,6 +794,8 @@ def main(argv=None):
             print(f"thread: {exc.message}", file=sys.stderr)
             if exc.details.get("stderr"):
                 print(exc.details["stderr"], file=sys.stderr)
+            if "checkouts" in exc.details:
+                print(human_plan(exc.details), file=sys.stderr)
         return exc.exit_code
     envelope.update(ok=True, generation=read_generation(), data=data)
     print(json.dumps(envelope) if as_json else human(args.command, data))

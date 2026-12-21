@@ -93,6 +93,12 @@ class ThreadTest(Base):
         self.assertEqual(result["exit"], 2)
         self.err("invalid", "new", "--title", "!!!")
 
+    def test_json_flag_after_command(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(thread.sys.stdout, "isatty", return_value=True):
+            thread.main(["host", "--json"])
+        self.assertTrue(json.loads(out.getvalue())["ok"])
+
     def test_bumps_generation(self):
         before = self.ok("host")["generation"]
         self.ok("new", "--title", "A")
@@ -211,7 +217,7 @@ class ThreadTest(Base):
         self.err("conflict", "add", "nix-base", "--thread", "a")
 
 
-class ArchiveTest(Base):
+class ArchiveBase(Base):
     def setUp(self):
         super().setUp()
         self.ok("new", "--title", "A")
@@ -230,6 +236,7 @@ class ArchiveTest(Base):
         checkouts = result["error"]["details"]["checkouts"]
         return next(c for c in checkouts if c["key"] == key)["blockers"]
 
+class ArchiveTest(ArchiveBase):
     def test_clean_archive_keeps_branches_and_docs(self):
         self.commit(self.nb, "work")
         head = self.git_out("rev-parse", "HEAD", cwd=self.nb)
@@ -338,6 +345,69 @@ class ArchiveTest(Base):
         result = self.err("blocked", "restore", "a")
         self.assertIn(f"{self.nb} already exists; move it away", self.blockers(result, "nix-base"))
         self.assertFalse(self.ha.exists())
+
+
+class DeleteTest(ArchiveBase):
+    def ref(self, ref):
+        return self.git_out("rev-parse", "-q", "--verify", ref, cwd=self.sources / "nix-base")
+
+    def test_only_archived(self):
+        self.err("conflict", "delete", "a", "--yes")
+
+    def test_moves_folder_to_trash_and_keeps_branches(self):
+        self.ok("archive", "a")
+        plan = self.ok("delete", "a", "--dry-run")
+        self.assertTrue((self.threads / "a").exists())
+        data = self.ok("delete", "a", "--yes")
+        self.assertEqual(data["state"], "deleted")
+        self.assertFalse((self.threads / "a").exists())
+        trash = Path(data["trash"])
+        self.assertEqual(trash.parent, self.threads / ".trash")
+        self.assertEqual(plan["trash"].rsplit("-", 2)[0], data["trash"].rsplit("-", 2)[0])
+        self.assertTrue((trash / "HANDOFF.md").exists())
+        self.assertTrue(self.ref("refs/heads/threads/a/nix-base"))
+        self.assertEqual(self.ok("list", "--include-archived"), [])
+        self.ok("new", "--title", "A")
+
+    def test_needs_yes_without_terminal(self):
+        self.ok("archive", "a")
+        with mock.patch.object(thread.sys.stdin, "isatty", return_value=False):
+            self.err("invalid", "delete", "a")
+        self.assertTrue((self.threads / "a").exists())
+
+    def test_refs_blocked_by_local_commits(self):
+        self.ok("archive", "a")
+        result = self.err("blocked", "delete", "a", "--refs", "--yes")
+        self.assertIn("only on this machine", self.blockers(result, "nix-base")[0])
+        self.assertTrue((self.threads / "a").exists())
+
+    def test_refs_deletes_pushed_branches(self):
+        for name in ("nix-base", "herdr-app"):
+            source = self.sources / name
+            remote = self.home / f"{name}.git"
+            sh("git", "init", "-q", "--bare", str(remote), cwd=self.home)
+            sh("git", "remote", "add", "origin", str(remote), cwd=source)
+            sh("git", "push", "-q", "origin", f"threads/a/{name}", cwd=source)
+        self.ok("archive", "a")
+        data = self.ok("delete", "a", "--refs", "--yes")
+        refs = next(c for c in data["checkouts"] if c["key"] == "nix-base")["refs"]
+        self.assertEqual(refs, ["refs/heads/threads/a/nix-base", "refs/threads/a/nix-base"])
+        self.assertFalse(self.ref("refs/heads/threads/a/nix-base"))
+        self.assertFalse(self.ref("refs/threads/a/nix-base"))
+        self.assertTrue(self.ref("refs/remotes/origin/threads/a/nix-base"))
+
+    def test_leftover_worktree_blocks(self):
+        self.ok("archive", "a")
+        self.nb.mkdir()
+        self.err("blocked", "delete", "a", "--yes")
+
+    def test_symlinked_root_refused(self):
+        self.ok("archive", "a")
+        real = self.home / "real"
+        os.rename(self.threads / "a", real)
+        os.symlink(real, self.threads / "a")
+        self.err("invalid", "delete", "a", "--yes")
+        self.assertTrue(real.exists())
 
 
 if __name__ == "__main__":

@@ -673,6 +673,77 @@ def cmd_restore(args):
     return {**done(plan), "state": "active"}
 
 
+def inspect_for_delete(slug, root, record, with_refs):
+    item = {"key": record["key"], "repo": record["repo"], "blockers": [], "refs": []}
+    if (root / record["key"]).exists():
+        item["blockers"].append(f"{root / record['key']} still exists: archive the thread again")
+    if not with_refs:
+        return item
+    try:
+        item["source"] = source = find_repo(record["repo"])
+    except ThreadError:
+        item["blockers"].append(f"repo {record['repo']} not found; can't delete its branches")
+        return item
+    for ref in (f"refs/heads/{record['branch']}", f"refs/threads/{slug}/{record['key']}"):
+        if not ref_exists(source, ref):
+            continue
+        item["refs"].append(ref)
+        local_only = git("rev-list", "--count", ref, "--not", "--remotes", cwd=source).stdout.strip()
+        if local_only != "0" and ref.startswith("refs/heads/"):
+            item["blockers"].append(
+                f"{record['branch']} has {plural(local_only, 'commit')} only on this machine:"
+                " push or merge it, or delete without --refs"
+            )
+    return item
+
+
+def cmd_delete(args):
+    slug = args.slug
+    root = root_of(slug)
+    tdir = threads_dir().resolve()
+    if root.is_symlink() or root.resolve().parent != tdir:
+        raise ThreadError("invalid", f"{root} isn't a folder directly inside {tdir}", exit_code=2)
+    with thread_lock(slug):
+        manifest = load(slug)
+        if manifest["state"] != "archived":
+            raise ThreadError("conflict", f"{slug} is {manifest['state']}: archive it first")
+        items = [inspect_for_delete(slug, root, c, args.refs) for c in manifest["checkouts"]]
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        plan = {
+            **plan_result(slug, manifest["state"], items),
+            "root": str(root),
+            "trash": str(tdir / ".trash" / f"{slug}-{stamp}"),
+            "untouched": ["main clones", "remote branches", "provider history and memory"]
+            + ([] if args.refs else ["local branches and archive refs"]),
+        }
+        if args.dry_run:
+            return plan
+        if plan["blocked"]:
+            raise ThreadError("blocked", f"can't delete {slug} yet", plan)
+        if not args.yes:
+            if not sys.stdin.isatty() or not sys.stderr.isatty():
+                raise ThreadError("invalid", "pass --yes to delete without a prompt", plan, exit_code=2)
+            print(human_delete(plan), file=sys.stderr)
+            if input(f"Delete {slug}? [y/N] ").strip().lower() != "y":
+                raise ThreadError("cancelled", "nothing deleted")
+        for item in items:
+            for ref in item["refs"]:
+                git("update-ref", "-d", ref, cwd=item["source"])
+        Path(plan["trash"]).parent.mkdir(exist_ok=True)
+        os.rename(root, plan["trash"])
+    bump_generation()
+    return {**plan, "state": "deleted"}
+
+
+def human_delete(data):
+    lines = [f"move {data['root']}", f"  to {data['trash']}"]
+    for c in data["checkouts"]:
+        lines += [f"delete {c['repo']} {ref}" for ref in c["refs"]]
+        lines += [f"  ✗ {b}" for b in c["blockers"]]
+    lines.append("untouched: " + ", ".join(data["untouched"]))
+    return "\n".join(lines)
+
+
 def human_plan(data):
     lines = []
     for c in data["checkouts"]:
@@ -686,6 +757,11 @@ def human_plan(data):
 
 
 def human(command, data):
+    if command == "delete":
+        if data["state"] != "deleted":
+            return human_delete(data)
+        refs = sum(len(c["refs"]) for c in data["checkouts"])
+        return f"{data['slug']}: deleted, folder in {data['trash']}" + (f", {plural(refs, 'ref')} deleted" if refs else "")
     if command in ("archive", "restore"):
         return human_plan(data) + f"\n{data['slug']}: {data['state']}"
     if command == "list":
@@ -726,39 +802,52 @@ def parser():
     p.add_argument("--json", action="store_true", help="print one JSON object")
     p.add_argument("--version", action="version", version=VERSION)
     sub = p.add_subparsers(dest="command", required=True)
+    # --json works before or after the command; SUPPRESS keeps an absent one from resetting it.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
 
-    sub.add_parser("host", help="CLI version, paths and change counter")
+    def command(name, help):
+        return sub.add_parser(name, help=help, parents=[common])
 
-    s = sub.add_parser("list", help="list threads")
+
+    command("host", help="CLI version, paths and change counter")
+
+    s = command("list", help="list threads")
     s.add_argument("--include-archived", action="store_true")
 
-    s = sub.add_parser("show", help="one thread with live worktree state")
+    s = command("show", help="one thread with live worktree state")
     s.add_argument("slug", nargs="?")
 
-    s = sub.add_parser("resolve", help="thread containing a path (default: cwd)")
+    s = command("resolve", help="thread containing a path (default: cwd)")
     s.add_argument("path", nargs="?")
 
-    sub.add_parser("repos", help="repos that can be added")
+    command("repos", help="repos that can be added")
 
-    s = sub.add_parser("new", help="create a thread")
+    s = command("new", help="create a thread")
     s.add_argument("--title", required=True)
     s.add_argument("--slug")
     s.add_argument("--request-id")
 
-    s = sub.add_parser("add", help="add a worktree of a repo to a thread")
+    s = command("add", help="add a worktree of a repo to a thread")
     s.add_argument("repo")
     s.add_argument("--thread", help="slug (default: the thread containing cwd)")
     s.add_argument("--key", help="folder name (default: repo name)")
     s.add_argument("--base", help="ref to branch from (default: origin/HEAD, else HEAD)")
     s.add_argument("--request-id")
 
-    s = sub.add_parser("archive", help="remove a thread's worktrees, keeping its folder and branches")
+    s = command("archive", help="remove a thread's worktrees, keeping its folder and branches")
     s.add_argument("slug", nargs="?")
     s.add_argument("--dry-run", action="store_true", help="only report what would happen")
 
-    s = sub.add_parser("restore", help="recreate an archived thread's worktrees")
+    s = command("restore", help="recreate an archived thread's worktrees")
     s.add_argument("slug")
     s.add_argument("--dry-run", action="store_true", help="only report what would happen")
+
+    s = command("delete", help="move an archived thread's folder to trash")
+    s.add_argument("slug")
+    s.add_argument("--refs", action="store_true", help="also delete its local branches and archive refs")
+    s.add_argument("--dry-run", action="store_true", help="only report what would happen")
+    s.add_argument("--yes", action="store_true", help="don't ask for confirmation")
     return p
 
 
@@ -772,6 +861,7 @@ COMMANDS = {
     "add": cmd_add,
     "archive": cmd_archive,
     "restore": cmd_restore,
+    "delete": cmd_delete,
 }
 
 
@@ -794,8 +884,10 @@ def main(argv=None):
             print(f"thread: {exc.message}", file=sys.stderr)
             if exc.details.get("stderr"):
                 print(exc.details["stderr"], file=sys.stderr)
-            if "checkouts" in exc.details:
+            if "checkouts" in exc.details and args.command != "delete":
                 print(human_plan(exc.details), file=sys.stderr)
+            elif "checkouts" in exc.details and exc.code == "blocked":
+                print(human_delete(exc.details), file=sys.stderr)
         return exc.exit_code
     envelope.update(ok=True, generation=read_generation(), data=data)
     print(json.dumps(envelope) if as_json else human(args.command, data))

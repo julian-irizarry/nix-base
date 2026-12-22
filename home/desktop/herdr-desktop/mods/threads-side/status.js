@@ -1,4 +1,4 @@
-// Right of the tabs, like the WezTerm bar: how busy the shown space's machine is, and which one it is.
+// Right of the tabs, like the WezTerm bar: how busy the shown space's machine is, and where you are (an ssh counts).
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, panes, readTextFile, spaces, window } from "herdr";
@@ -41,29 +41,18 @@ export class Status {
         .map((p) => p.terminal),
       now,
     );
+    const ask = ssh && due.includes(ssh);
     // Beside another window, a third as often.
-    if (
-      ssh
-        ? !due.includes(ssh)
-        : !window()?.active &&
-          this.busy[key] != null &&
-          key === this.sampled?.key &&
-          now - this.sampled.at < EVERY * 3 - 500
-    )
-      return;
+    const wait = EVERY * (window()?.active ? 1 : 3) - 500;
+    const read =
+      this.busy[key] == null ||
+      key !== this.sampled?.key ||
+      now - this.sampled.at >= wait;
+    if (!ask && !read) return;
     this.asking = true;
     cx.spawn(async (cx) => {
       let changed = false;
-      if (ssh) {
-        let argv = null;
-        try {
-          argv = JSON.parse(
-            (await exec("hc", ["get", ssh, "--json"], { timeout: 4000 }))
-              .stdout,
-          ).foreground?.argv;
-        } catch {}
-        changed = this.hosts.got(ssh, argv, Date.now());
-      } else {
+      if (read) {
         let stat = null;
         try {
           stat =
@@ -77,6 +66,16 @@ export class Status {
         changed = busy !== this.busy[key];
         this.busy[key] = busy;
       }
+      if (ask) {
+        let argv = null;
+        try {
+          argv = JSON.parse(
+            (await exec("hc", ["get", ssh, "--json"], { timeout: 4000 }))
+              .stdout,
+          ).foreground?.argv;
+        } catch {}
+        changed = this.hosts.got(ssh, argv, Date.now()) || changed;
+      }
       this.asking = false;
       if (changed) cx.notify();
     });
@@ -84,7 +83,7 @@ export class Status {
 
   render(t, cx) {
     const { machine, name, ssh } = here(this.hosts),
-      busy = ssh ? null : this.busy[machine ?? ""],
+      busy = this.busy[machine ?? ""],
       color = name === "local" ? LOCAL : colorOf(name);
     const at = `${machine} ${ssh}`;
     if (this.shown !== at) {

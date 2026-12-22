@@ -161,8 +161,33 @@ export const stillPuppet = (a, h) =>
     false,
   );
 
+// A gold crown on the one that coordinates the thread. It stands out above the puppet's own box.
+function crowned(a, h, smooth) {
+  const u = h / 10,
+    head = a.kind === "robot" ? 1.6 : -0.2;
+  const gold = (x, y, w, tall) =>
+    div()
+      .absolute()
+      .left(x * u)
+      .top((head + y) * u)
+      .w(w * u)
+      .h(tall * u)
+      .bg("#ffd34d");
+  return div()
+    .relative()
+    .flex_none()
+    .w(16 * u)
+    .h(h)
+    .child(puppet({ ...a, lead: false }, h, smooth))
+    .children([
+      gold(4, -1.5, 8, 1.7),
+      ...[4, 7.2, 10.4].map((x) => gold(x, -3.2, 1.6, 1.8)),
+    ]);
+}
+
 // `h` tall and 1.6 times as wide. Its color is its own until it finishes or needs you.
 export function puppet(a, h, smooth) {
+  if (a.lead) return crowned(a, h, smooth);
   const u = h / 10,
     c =
       a.mood === "blocked"

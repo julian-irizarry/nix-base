@@ -368,7 +368,7 @@ export function pen(a, h, glide = smoothOpen()) {
   if (look() === "efficient")
     return div()
       .flex_none()
-      .w(h * 1.6 + 12)
+      .w(h * 1.6 + 6)
       .h(h + 6)
       .child(
         h_flex()
@@ -381,11 +381,11 @@ export function pen(a, h, glide = smoothOpen()) {
   const slot = div()
       .relative()
       .flex_none()
-      .w(h * 1.6 + 12)
+      .w(h * 1.6 + 6)
       .h(h + 6),
     at = div()
       .absolute()
-      .left(6)
+      .left(3)
       .top(6)
       .child(puppet(a, h, glide));
   if (!glide || a.settled) return slot.child(at);
@@ -395,17 +395,39 @@ export function pen(a, h, glide = smoothOpen()) {
     );
   if (a.mood === "working" && a.kind === "claude")
     return slot.child(
-      at.loop("left", { from: 0, to: 12, period: 1280, easing: "linear" }),
+      at.loop("left", { from: 0, to: 6, period: 1280, easing: "linear" }),
     );
   return slot.child(at);
 }
 
-export function agentRow(t, a, now) {
+// An agent's title and how it's doing.
+function words(t, a, now) {
   const loud = a.mood === "ready" || a.mood === "blocked";
-  return h_flex()
+  return [
+    div()
+      .flex_1()
+      .min_w(0)
+      .truncate()
+      .text_size(12.5)
+      .text_color(loud ? t.foreground : a.mood === "idle" ? t.dim : t.muted)
+      .child(a.title),
+    div()
+      .flex_none()
+      .text_size(12)
+      .text_color(a.mood === "blocked" ? RED : loud ? t.foreground : t.dim)
+      .child(
+        a.mood === "ready"
+          ? "Your turn"
+          : a.mood === "done"
+            ? `Done ${since(a, now)}`.trim()
+            : since(a, now),
+      ),
+  ];
+}
+
+const agentLine = (t, a) =>
+  h_flex()
     .id(`agent-${a.address}`)
-    .h(36)
-    .pr(6)
     .gap(8)
     .items_center()
     .rounded(7)
@@ -415,29 +437,59 @@ export function agentRow(t, a, now) {
     .on_click((e, cx) => {
       cx.stop_propagation();
       if (!(e?.click_count > 1)) a.open();
-    })
+    });
+
+export const agentRow = (t, a, now) =>
+  agentLine(t, a)
+    .h(ROW)
+    .pl(3)
+    .pr(6)
     .child(pen(a, 16.7))
-    .child(
-      div()
-        .flex_1()
-        .min_w(0)
-        .truncate()
-        .text_size(12.5)
-        .text_color(loud ? t.foreground : a.mood === "idle" ? t.dim : t.muted)
-        .child(a.title),
-    )
-    .child(
-      div()
-        .flex_none()
-        .text_size(12)
-        .text_color(a.mood === "blocked" ? RED : loud ? t.foreground : t.dim)
-        .child(
-          a.mood === "ready"
-            ? "Your turn"
-            : a.mood === "done"
-              ? `Done ${since(a, now)}`.trim()
-              : since(a, now),
+    .children(words(t, a, now));
+
+// A straight piece of the cord, `h` long.
+export const cord = (th, h) =>
+  div()
+    .absolute()
+    .left(0)
+    .top(0)
+    .w(60)
+    .h(h)
+    .child(line(2.5, th.hue, (p) => p.move_to(X, 0).line_to(X, h)));
+
+// The agents in the thread's root stand on its cord, so they read as the thread's own. `last`: nothing hangs below them.
+export function crew(t, th, agents, now, last, ring) {
+  const h = agents.length * CREW + 6,
+    size = 16.7;
+  return v_flex()
+    .relative()
+    .flex_none()
+    .h(h)
+    .pr(8)
+    .child(cord(th, last ? h - 6 - CREW / 2 : h))
+    .children(
+      agents.map((a) =>
+        ring(
+          `agent-${a.address}`,
+          agentLine(t, a)
+            .relative()
+            .h(CREW)
+            .pl(44)
+            .pr(6)
+            .child(
+              div()
+                .absolute()
+                .left(X - size * 0.8)
+                .top((CREW - size) / 2 + 1)
+                .child(
+                  look() === "efficient"
+                    ? calmPuppet(a, size)
+                    : puppet(a, size, smoothOpen()),
+                ),
+            )
+            .children(words(t, a, now)),
         ),
+      ),
     );
 }
 
@@ -464,7 +516,8 @@ export const quietDiff = (d) =>
 
 const X = 21,
   NAME = 32,
-  ROW = 36,
+  ROW = 30,
+  CREW = 32,
   UNDER = 11;
 // `short`: the goal fits one line.
 export const headHeight = (goal, short) => (goal ? (short ? 47 : 64) : 34);

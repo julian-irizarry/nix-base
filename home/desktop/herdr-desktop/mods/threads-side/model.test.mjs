@@ -7,6 +7,7 @@ const {
   slotOf,
   group,
   resume,
+  leadOf,
   arrange,
   moved,
   moodOf,
@@ -463,4 +464,20 @@ test("tabRoom: a long name leaves fewer tab marks, never under two", () => {
   assert.equal(tabRoom(186, ["web", "march-madness-auction"], 22), 2);
   assert.equal(tabRoom(60, ["march-madness-auction"], 22), 2);
   assert.equal(tabRoom(186, [], 22), 7);
+});
+
+test("leadOf: the first agent in root with a terminal of its own", () => {
+  const g = {
+    slots: [
+      { key: "", spaces: [{ id: "r" }] },
+      { key: "web", spaces: [{ id: "w" }] },
+    ],
+  };
+  const helper = { address: "h" },
+    boss = { address: "b", pane: "p1" },
+    next = { address: "n", pane: "p2" };
+  assert.equal(leadOf(g, new Map([["r", [helper, boss, next]]])), boss);
+  assert.equal(leadOf(g, new Map([["r", [helper]]])), helper);
+  assert.equal(leadOf(g, new Map([["w", [boss]]])), null);
+  assert.equal(leadOf({ slots: [] }, new Map()), null);
 });

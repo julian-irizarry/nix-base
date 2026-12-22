@@ -60,6 +60,12 @@ export function resume(g, last) {
   return all.find((s) => s.id === last) ?? g.slots[0]?.spaces[0] ?? null;
 }
 
+// Who coordinates a thread: the first agent in its root that no other agent started.
+export function leadOf(g, live) {
+  const all = (g.slots[0]?.spaces ?? []).flatMap((s) => live.get(s.id) ?? []);
+  return all.find((a) => a.pane) ?? all[0] ?? null;
+}
+
 // `ids` in the order the person gave them; ones it doesn't name keep theirs, at the bottom.
 export function arrange(ids, order = []) {
   const known = order.filter((id) => ids.includes(id));

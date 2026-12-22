@@ -15,6 +15,7 @@ import {
 import {
   arrange,
   group,
+  leadOf,
   most,
   moved,
   parseDetails,
@@ -25,6 +26,8 @@ import {
 } from "./model.js";
 import {
   HUES,
+  cord,
+  crew,
   headHeight,
   knot,
   stem,
@@ -40,7 +43,7 @@ import {
 } from "./strands.js";
 import { RED } from "./puppet.js";
 import { addWorktree } from "./add.js";
-import { marks, noteRow, notes } from "./tabs.js";
+import { marks, NOTE, noteRow, notes } from "./tabs.js";
 
 // A card's color. In a see-through window it's mixed with near-black and mostly filled in, so the desktop doesn't wash it out.
 const cardColor = (
@@ -429,6 +432,8 @@ export class ThreadStore {
       agents = g.slots
         .flatMap((s) => s.spaces)
         .flatMap((s) => live.get(s.id) ?? []);
+    const lead = leadOf(g, live);
+    if (lead) lead.lead = true;
     const touched = Math.max(
       (thread.handoff_mtime ?? 0) * 1000,
       Date.parse(thread.updated_at) || 0,
@@ -568,16 +573,21 @@ export class ThreadStore {
     const right = note
       ? div().flex_none().text_size(12).text_color(t.blocked).child(note)
       : summary(t, th, now);
+    // An open thread's title is its root.
+    const home = slots[0]?.spaces[0],
+      toRoot = (cx) => this.openSlot(machine, thread, slots[0], connected, cx);
     const press = (cx) => {
       this.pressed = { key, at: Date.now() };
-      if (open && active) {
+      if (open && !home?.active) toRoot(cx);
+      else if (open) {
         if (!fill) this.expand(null);
       } else this.open(machine, g, connected, cx);
       this.refreshDetails(cx, true);
     };
     const top = `thread-${key}`,
       go = (cx) => {
-        this.open(machine, g, connected, cx);
+        if (open) toRoot(cx);
+        else this.open(machine, g, connected, cx);
         this.refreshDetails(cx, true);
       };
     nav.add({
@@ -686,10 +696,33 @@ export class ThreadStore {
         .child(strand(t, th, width - 12));
       return { active, el: nav.ring(t, top, wire(el, el)) };
     }
+    // The marks share a left edge, so tab 1 is in the same place on every row.
+    const inner = width - 66, // a row without its cord and padding
+      maxMarks = Math.min(
+        Math.max(3, Math.floor((width - 190) / 22)),
+        tabRoom(
+          inner,
+          slots.filter((s) => s.key && s.spaces.length).map((s) => s.key),
+          22,
+        ),
+      );
+    const tabs = new Map(
+      slots
+        .flatMap((s) => s.spaces)
+        .map((s) => [
+          s.id,
+          marks(t, th.hue, s, splits, live.get(s.id) ?? [], maxMarks),
+        ]),
+    );
+    const edge = Math.max(0, ...[...tabs.values()].map((m) => m?.width ?? 0));
+    const crewed = home ? (live.get(home.id) ?? []) : [],
+      named = home ? notes(home, crewed) : [],
+      hangs = slots.length > 1 || slots[0].spaces.length > 1; // rows below them
+    const homeTabs = home && tabs.get(home.id)?.el;
     const { goal, stats } = this.details[key] ?? { goal: "", stats: {} },
-      room = Math.floor((width - 58) / 6.1) * 2 - 4;
+      room = Math.floor((width - 58 - (homeTabs ? edge + 8 : 0)) / 6.1) * 2 - 4;
     const short = goal.length < (room / 2) * 0.9,
-      tall = headHeight(goal, short);
+      tall = headHeight(goal || homeTabs, short);
     const head = asMenu(
       h_flex()
         .id(`thread-${key}`)
@@ -702,7 +735,9 @@ export class ThreadStore {
         .tooltip(goal || hint),
     )
       .child(knot(th))
-      .child(stem(th, tall))
+      .when(crewed.length + named.length > 0 || hangs, (e) =>
+        e.child(stem(th, tall)),
+      )
       .child(
         v_flex()
           .flex_1()
@@ -745,43 +780,62 @@ export class ThreadStore {
                 ),
               ),
           )
-          .when(Boolean(goal), (e) =>
+          .when(Boolean(goal || homeTabs), (e) =>
             e.child(
-              div()
-                .h(short ? 17 : 34)
-                .overflow_hidden()
-                .text_size(12.5)
-                .line_height("17px")
-                .text_color(t.muted)
+              h_flex()
+                .gap(8)
+                .items_start()
                 .child(
-                  goal.length > room
-                    ? `${goal.slice(0, room).trimEnd()}…`
-                    : goal,
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .h(short ? 17 : 34)
+                    .overflow_hidden()
+                    .text_size(12.5)
+                    .line_height("17px")
+                    .text_color(t.muted)
+                    .child(
+                      goal.length > room
+                        ? `${goal.slice(0, room).trimEnd()}…`
+                        : goal,
+                    ),
+                )
+                .when(Boolean(homeTabs), (el) =>
+                  el.child(
+                    h_flex()
+                      .id(`root-tabs-${key}`)
+                      .w(edge)
+                      .h(17)
+                      .flex_none()
+                      .items_center()
+                      .on_mouse_down("right", (_e, cx) => {
+                        cx.stop_propagation();
+                        menu(home);
+                      })
+                      .child(homeTabs),
+                  ),
                 ),
             ),
           ),
       );
-    // The marks share a left edge, so tab 1 is in the same place on every row.
-    const inner = width - 66, // a row without its cord and padding
-      maxMarks = Math.min(
-        Math.max(3, Math.floor((width - 190) / 22)),
-        tabRoom(
-          inner,
-          slots.filter((s) => s.spaces.length).map((s) => s.key || "root"),
-          22,
-        ),
-      );
-    const tabs = new Map(
-      slots
-        .flatMap((s) => s.spaces)
-        .map((s) => [
-          s.id,
-          marks(t, th.hue, s, splits, live.get(s.id) ?? [], maxMarks),
-        ]),
-    );
-    const edge = Math.max(0, ...[...tabs.values()].map((m) => m?.width ?? 0));
+    for (const a of crewed)
+      nav.add({
+        id: `agent-${a.address}`,
+        parent: top,
+        key,
+        go: () => a.open(),
+      });
+    for (const tab of named)
+      nav.add({
+        id: `note-${tab.id}`,
+        parent: top,
+        key,
+        go: () => run("tab.select", { id: tab.id }),
+      });
+    const mine = (id, el) => nav.ring(t, id, el);
     const twigs = slots.flatMap((slot) => {
       const label = slot.key || "root";
+      if (!slot.key && slot.spaces.length < 2) return [];
       if (!slot.spaces.length)
         return [
           {
@@ -805,7 +859,8 @@ export class ThreadStore {
             ],
           },
         ];
-      return slot.spaces.map((space, i) => {
+      return slot.spaces.flatMap((space, i) => {
+        if (space === home) return []; // the title stands for it
         const agents = live.get(space.id) ?? [],
           at = slot.key ? git(space) : null,
           d = slot.key && !i ? stats[slot.key] : null;
@@ -875,9 +930,7 @@ export class ThreadStore {
         });
     }
     const drawn = twigs.map((r, i) =>
-      twig(t, th, r, i === twigs.length - 1, now, (id, el) =>
-        nav.ring(t, id, el),
-      ),
+      twig(t, th, r, i === twigs.length - 1, now, mine),
     );
     return {
       active,
@@ -891,7 +944,7 @@ export class ThreadStore {
             .pt(12)
             .pb(8)
             .rounded(12)
-            .bg(cardColor(th.hue))
+            .bg(cardColor(th.hue, home?.active ? 0.12 : undefined))
             .when(style() === "cards", (e) =>
               e
                 .mt(6)
@@ -904,6 +957,25 @@ export class ThreadStore {
           head,
         )
           .child(head)
+          .when(crewed.length > 0, (e) =>
+            e.child(crew(t, th, crewed, now, !named.length && !hangs, mine)),
+          )
+          .children(
+            named.map((tab) =>
+              h_flex()
+                .relative()
+                .flex_none()
+                .pl(38)
+                .pr(8)
+                .child(cord(th, NOTE))
+                .child(
+                  mine(
+                    `note-${tab.id}`,
+                    noteRow(t, home, tab, splits).flex_1(),
+                  ),
+                ),
+            ),
+          )
           .children(
             fill
               ? [

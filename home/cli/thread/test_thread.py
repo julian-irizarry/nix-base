@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -40,6 +41,8 @@ class Base(unittest.TestCase):
         })
         env.start()
         self.addCleanup(env.stop)
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+        os.environ.pop("CODEX_HOME", None)
         self.repo("nix-base")
         self.repo("herdr-app")
 
@@ -408,6 +411,67 @@ class DeleteTest(ArchiveBase):
         os.symlink(real, self.threads / "a")
         self.err("invalid", "delete", "a", "--yes")
         self.assertTrue(real.exists())
+
+
+
+class SkillTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.claude = self.home / ".claude/skills/thread/SKILL.md"
+        self.codex = self.home / ".codex/skills/thread/SKILL.md"
+
+    def states(self, *argv):
+        return {i["agent"]: i["state"] for i in self.ok("skill", *argv)["skills"]}
+
+    def test_install_update_remove(self):
+        self.err("not_found", "skill", "install")
+        (self.home / ".claude").mkdir()
+        self.assertEqual(self.states("install"), {"claude": "installed"})
+        self.assertEqual(self.states("install"), {"claude": "current"})
+        self.assertTrue(self.claude.read_text().startswith("---\nname: thread\n"))
+        with mock.patch.object(thread, "SKILL", thread.SKILL + "\nmore\n"):
+            self.assertEqual(self.states("install"), {"claude": "updated"})
+        self.assertEqual(self.states("install", "codex"), {"codex": "installed"})
+        self.assertEqual(self.states("uninstall"), {"claude": "removed", "codex": "removed"})
+        self.assertFalse(self.claude.parent.exists())
+        self.assertEqual(self.states("uninstall"), {"claude": "missing", "codex": "missing"})
+
+    def test_hand_changes_are_kept(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".codex").mkdir()
+        self.states("install", "codex")
+        self.codex.write_text(self.codex.read_text().replace("# Threads", "# My threads"))
+        self.err("conflict", "skill", "install")
+        self.assertFalse(self.claude.exists())
+        self.err("conflict", "skill", "uninstall", "codex")
+        self.assertEqual(self.states("install", "--force"), {"claude": "installed", "codex": "updated"})
+
+    def test_link_refused(self):
+        real = self.home / "store"
+        real.mkdir()
+        (self.home / ".claude/skills").mkdir(parents=True)
+        os.symlink(real, self.claude.parent)
+        self.err("conflict", "skill", "install", "--force")
+        self.assertEqual(list(real.iterdir()), [])
+
+    def test_status_changes_nothing(self):
+        (self.home / ".claude").mkdir()
+        self.assertEqual(self.states("status"), {"claude": "missing"})
+        self.assertFalse(self.claude.exists())
+        self.states("install")
+        self.assertEqual(self.states("status"), {"claude": "current"})
+        self.claude.write_text("mine")
+        self.assertEqual(self.states("status"), {"claude": "edited"})
+
+    def test_prints_plain_skill(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as done:
+            thread.main(["--skill"])
+        self.assertEqual((out.getvalue(), done.exception.code), (thread.SKILL, 0))
+
+    def test_commands_in_skill_exist(self):
+        for name in set(re.findall(r"`thread ([a-z]+)", thread.SKILL)):
+            self.assertIn(name, thread.COMMANDS)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ import argparse
 import contextlib
 import datetime
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -46,6 +47,56 @@ HANDOFF_TEMPLATE = """# Handoff: {title}
 **Open**:
 **Next**:
 """
+
+SKILL = """---
+name: thread
+description: Start and run a thread, a folder for one task that holds git worktrees of every repo it touches. Use when the user asks for a thread, when a task needs changes in more than one repo, when they want a task kept apart from their main clones, or to find, resume, archive or restore a thread.
+---
+
+# Threads
+
+A thread is one task. Its folder, `~/sources/threads/<slug>/`, holds one git worktree per repo, each on its own branch, so the main clones stay untouched. The `thread` command manages it; `thread <command> --help` has every option. Run by you it prints JSON: the answer is in `data`, and a failure has `error.message`.
+
+## Start one
+
+1. `thread list`: if one already covers the task, continue that one.
+2. `thread new --title "Short name of the task"`. `data.root` is its folder.
+3. For each repo the task needs now: `thread add <repo> --thread <slug>`. `thread repos` lists the names. Add others later, when they turn out to be needed.
+4. Write the goal, and what done looks like, under `## Goal` in the thread's `AGENTS.md`.
+5. If `herdr-app status` works, show it: `herdr-app do space.new --name "<title>" --folder <root> --focus false`.
+6. Tell the user the thread's name and folder.
+
+Ask before creating one the user didn't ask for. A small change in one repo doesn't need a thread.
+
+## Work in one
+
+- Edit only inside the thread's worktrees, `<root>/<repo>/`, never the main clones. Each repo's own instructions still apply there.
+- Resuming: read `AGENTS.md` and `HANDOFF.md` in the root, then `thread show <slug>`.
+- Before you stop, update `HANDOFF.md`: what is decided, verified, open, and next. Notes and plans go in `docs/`.
+- If you were started as a helper, write to `docs/notes/` and leave `HANDOFF.md` to the coordinator.
+
+## Finish one
+
+Only when the user asks:
+
+- `thread archive <slug> --dry-run`, then without it. It removes the worktrees and keeps the folder and branches. It refuses while work is uncommitted: tell the user what is in the way, don't discard it.
+- `thread restore <slug>` brings the worktrees back.
+- `thread delete` is for the user to decide. Never pass `--yes` or `--refs` on your own.
+
+Never use `git worktree remove` or delete a thread's folder by hand.
+"""
+SKILL_MARK = re.compile(r"\n<!-- Written by `thread skill install`, ([0-9a-f]{12})\. Run it again to update\. -->\n$")
+
+
+AI_HELP = """are you an AI?
+  To start or work in a thread, SKIP this if a thread skill is already in your context.
+  Otherwise run: thread --skill"""
+
+
+class PrintSkill(argparse.Action):
+    def __call__(self, parser, *_):
+        print(SKILL, end="")
+        parser.exit()
 
 
 class ThreadError(Exception):
@@ -735,6 +786,64 @@ def cmd_delete(args):
     return {**plan, "state": "deleted"}
 
 
+def skill_file():
+    digest = hashlib.sha256(SKILL.encode()).hexdigest()[:12]
+    return f"{SKILL}\n<!-- Written by `thread skill install`, {digest}. Run it again to update. -->\n"
+
+
+def skill_state(path):
+    """missing, current, outdated (an older one of ours), or edited (anything else)"""
+    folder = path.parent
+    if folder.is_symlink() or path.is_symlink():
+        return "edited"
+    if not path.exists():
+        return "missing"
+    text = path.read_text(errors="replace")
+    if text == skill_file():
+        return "current"
+    mark = SKILL_MARK.search(text)
+    ours = mark and hashlib.sha256(text[:mark.start()].encode()).hexdigest()[:12] == mark[1]
+    return "outdated" if ours else "edited"
+
+
+def cmd_skill(args):
+    folders = {
+        "claude": Path(os.environ.get("CLAUDE_CONFIG_DIR") or home() / ".claude"),
+        "codex": Path(os.environ.get("CODEX_HOME") or home() / ".codex"),
+    }
+    agents = [args.target] if args.target else [a for a, f in folders.items() if f.is_dir()]
+    if not agents:
+        raise ThreadError("not_found", "found neither Claude Code nor Codex; name one")
+    items = []
+    for agent in agents:
+        path = folders[agent] / "skills" / "thread" / "SKILL.md"
+        items.append({"agent": agent, "path": str(path), "state": skill_state(path)})
+    if args.action == "status":
+        return {"skills": items}
+    # Before touching any: a changed one, or a link, isn't ours to replace.
+    links = [i["path"] for i in items if Path(i["path"]).is_symlink() or Path(i["path"]).parent.is_symlink()]
+    if links:
+        raise ThreadError("conflict", f"{links[0]} is a link, managed elsewhere", {"skills": items})
+    edited = [i["path"] for i in items if i["state"] == "edited"]
+    if edited and not args.force:
+        raise ThreadError("conflict", f"{edited[0]} was changed by hand; --force replaces it", {"skills": items})
+    for item in items:
+        path, before = Path(item["path"]), item["state"]
+        if args.action == "uninstall":
+            if before != "missing":
+                path.unlink()
+                with contextlib.suppress(OSError):  # other files in there stay
+                    path.parent.rmdir()
+                item["state"] = "removed"
+        elif before != "current":
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part = path.with_name(".SKILL.md.new")
+            part.write_text(skill_file())
+            os.replace(part, path)
+            item["state"] = "installed" if before == "missing" else "updated"
+    return {"skills": items}
+
+
 def human_delete(data):
     lines = [f"move {data['root']}", f"  to {data['trash']}"]
     for c in data["checkouts"]:
@@ -757,6 +866,8 @@ def human_plan(data):
 
 
 def human(command, data):
+    if command == "skill":
+        return "\n".join(f"{i['agent']}: {i['state'].replace('missing', 'not installed')} ({i['path']})" for i in data["skills"])
     if command == "delete":
         if data["state"] != "deleted":
             return human_delete(data)
@@ -798,9 +909,15 @@ def human(command, data):
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="thread", description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(
+        prog="thread",
+        description=__doc__.splitlines()[0],
+        epilog=AI_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.add_argument("--json", action="store_true", help="print one JSON object")
     p.add_argument("--version", action="version", version=VERSION)
+    p.add_argument("--skill", action=PrintSkill, nargs=0, help="print the agent skill file and exit")
     sub = p.add_subparsers(dest="command", required=True)
     # --json works before or after the command; SUPPRESS keeps an absent one from resetting it.
     common = argparse.ArgumentParser(add_help=False)
@@ -848,6 +965,11 @@ def parser():
     s.add_argument("--refs", action="store_true", help="also delete its local branches and archive refs")
     s.add_argument("--dry-run", action="store_true", help="only report what would happen")
     s.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+
+    s = command("skill", help="install the agent skill for Claude Code and Codex")
+    s.add_argument("action", choices=["install", "uninstall", "status"])
+    s.add_argument("target", nargs="?", choices=["claude", "codex"], help="only this one (default: each one set up here)")
+    s.add_argument("--force", action="store_true", help="also replace or uninstall one changed by hand")
     return p
 
 
@@ -862,6 +984,7 @@ COMMANDS = {
     "archive": cmd_archive,
     "restore": cmd_restore,
     "delete": cmd_delete,
+    "skill": cmd_skill,
 }
 
 

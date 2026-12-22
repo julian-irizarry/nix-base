@@ -266,7 +266,7 @@ export class ThreadStore {
       focusOn(null);
   }
 
-  // Going to a space of no thread leaves the focus.
+  // A focused thread hides the other machines, so going to a space of no thread there leaves the focus.
   trackOther(space) {
     const seen = space?.id ?? null;
     if (
@@ -274,7 +274,8 @@ export class ThreadStore {
       seen &&
       this.seenOther !== undefined &&
       this.seenOther !== seen &&
-      focused()
+      focused() &&
+      !focused().startsWith(`[${JSON.stringify(space.machine ?? null)},`)
     )
       focusOn(null);
     this.seenOther = seen;

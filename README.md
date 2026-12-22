@@ -195,7 +195,8 @@ macOS, which Raycast lists, and a "Herdr" launcher entry on Linux.
 It also links a layout for Herdr, read-only: pick **Threads** under
 Settings > Look. The sidebar groups spaces by thread (see `thread --help`), on
 this computer and any other added to Herdr. Its options are in the same
-settings screen. Shortcuts are in `home/desktop/herdr-desktop/keys.json`:
+settings screen. Shortcuts are in `home/desktop/herdr-desktop/keys.json`, plus
+the macOS `cmd` keys (quit, hide, copy, paste) in `keys.macos.json`:
 
 | Keys                           | What they do                                      |
 | ------------------------------ | ------------------------------------------------- |

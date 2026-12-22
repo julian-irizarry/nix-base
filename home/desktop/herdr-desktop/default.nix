@@ -20,6 +20,15 @@ let
       })
     else
       pkgs.herdr-desktop;
+
+  # keys.json replaces Herdr's whole keymap, its macOS cmd keys too.
+  keys =
+    if pkgs.stdenv.hostPlatform.isDarwin then
+      (pkgs.formats.json { }).generate "herdr-keys.json" (
+        lib.recursiveUpdate (lib.importJSON ./keys.json) (lib.importJSON ./keys.macos.json)
+      )
+    else
+      ./keys.json;
 in
 # Herdr desktop app. Separate from the herdr CLI in home/cli/herdr: it drives
 # herdr-core (pulled in by the package) and reads its own settings, keys.json
@@ -38,7 +47,7 @@ lib.mkIf
     # The Threads layout. Everything else in the folder (settings.json, shared.json) is Herdr's to write.
     home.file = {
       ${app "layouts/threads.json"}.source = ./layouts/threads.json;
-      ${app "keys.json"}.source = ./keys.json;
+      ${app "keys.json"}.source = keys;
       ${app "programs.json"}.source = ./programs.json;
       ${app "my-icons"}.source = ./my-icons;
     }

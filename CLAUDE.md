@@ -285,8 +285,9 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   runaway build or LSP is OOM-killed inside herdr rather than on the desktop.
 - **The Herdr desktop app's Threads layout is linked read-only.**
   `home/desktop/herdr-desktop/` holds its mods, layout, keys, program icons and
-  licenses; `settings.json` and `shared.json` stay Herdr's to write. Herdr
-  reloads a mod when its link changes, so a switch is enough, but it doesn't
+  licenses; `settings.json` and `shared.json` stay Herdr's to write.
+  `keys.json` replaces Herdr's whole keymap, so on macOS `default.nix` merges
+  `keys.macos.json` (Cmd+Q, Cmd+C, ...) over it. Herdr reloads a mod when its link changes, so a switch is enough, but it doesn't
   see edits behind a link: to iterate, replace the link in
   `~/.config/herdr-app/mods/` with a writable copy. `herdr-app check <mod>`
   loads one, and `node --test` runs the pure parts (also the `herdr-mods`

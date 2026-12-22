@@ -29,6 +29,31 @@ let
       )
     else
       ./keys.json;
+
+  # gitview takes over the Threads layout's Changes panel. Its installer
+  # copies the mods and writes config.json; this links them instead.
+  gitview = pkgs.callPackage ./gitview/package.nix { };
+  herdrApp = lib.getExe' herdr-desktop "herdr-app";
+  # gitview looks for config.json beside its own path to find herdr-app. Run
+  # from the store it finds none, so the wrapper sets it. hc needs nothing:
+  # the app puts the core it runs first on PATH for the mods.
+  gitviewBin =
+    pkgs.runCommand "herdr-gitview-app" { nativeBuildInputs = [ pkgs.makeBinaryWrapper ]; }
+      ''
+        makeBinaryWrapper ${lib.getExe gitview} $out/bin/herdr-gitview \
+          --set-default GITVIEW_HERDR_APP ${herdrApp}
+      '';
+  gitviewConfig = (pkgs.formats.json { }).generate "gitview-config.json" {
+    bin = lib.getExe' gitviewBin "herdr-gitview";
+    herdr_app = herdrApp;
+  };
+  gitviewMods = lib.genAttrs gitview.mods (name: "${gitview}/share/herdr-app/mods/${name}") // {
+    gitview = pkgs.runCommand "herdr-app-mod-gitview" { } ''
+      cp -r ${gitview}/share/herdr-app/mods/gitview $out
+      chmod u+w $out
+      cp ${gitviewConfig} $out/config.json
+    '';
+  };
 in
 # Herdr desktop app. Separate from the herdr CLI in home/cli/herdr: it drives
 # herdr-core (pulled in by the package) and reads its own settings, keys.json
@@ -62,5 +87,8 @@ lib.mkIf
     }
     // lib.listToAttrs (
       map (name: lib.nameValuePair (app "mods/${name}") { source = ./mods + "/${name}"; }) mods
-    );
+    )
+    // lib.mapAttrs' (
+      name: source: lib.nameValuePair (app "mods/${name}") { inherit source; }
+    ) gitviewMods;
   }

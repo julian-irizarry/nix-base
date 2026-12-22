@@ -277,8 +277,8 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   it; edit the template. Machine-specific keys are `@marker@` lines filled from
   `my.herdr.{worktreesDirectory,newWorkspaceCwd}` and omitted when null, plus
   `@defaultShell@`, always rendered with the fish store path. The
-  GitHub plugins (gitview, herdr-plus, herdr-splits) are still installed by
-  hand. On Linux the default session's server runs as the
+  GitHub plugins (gitview's TUI side, herdr-plus, herdr-splits) are still
+  installed by hand. On Linux the default session's server runs as the
   `herdr` user service (`OOMPolicy=continue`, `ExitType=cgroup` for live
   handoff, `X-SwitchMethod=keep-old` so a switch doesn't kill panes) instead
   of inside the cgroup of the terminal that launched it. `MemoryHigh=60%` /
@@ -290,7 +290,10 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   `keys.json` replaces Herdr's whole keymap, so on macOS `default.nix` merges
   `keys.macos.json` (Cmd+Q, Cmd+C, ...) over it. Herdr's Keys screen lists every
   binding and its palette reads only `global`, so give a key one meaning there and
-  use `layout:threads` only for keys other layouts need. Herdr reloads a mod when its link changes, so a switch is enough, but it doesn't
+  use `layout:threads` only for keys other layouts need. Herdr reloads `keys.json` and
+  `programs.json` only when their target's mtime changes, and every store file has the same one, so after a
+  switch that changes them run `herdr-app do app.restart` (terminals keep running).
+  A switch loads a changed mod for new copies only: a running copy (an open gitview tab) keeps the old code until it is closed and opened again. Herdr doesn't
   see edits behind a link: to iterate, replace the link in
   `~/.config/herdr-app/mods/` with a writable copy. `herdr-app check <mod>`
   loads one, and `node --test` runs the pure parts (also the `herdr-mods`
@@ -300,6 +303,20 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   solid. After changing `my-icons/colors.json` or `src/`, run `make.py`. On macOS the app is
   patched to leave out the window blur, so it builds from source there, and
   `traffic_lights` puts the window buttons outside the window.
+- **gitview replaces the Threads layout's Changes panel.**
+  `home/desktop/herdr-desktop/gitview/package.nix` builds upstream herdr-gitview
+  at a pinned commit plus a patch stack generated from the herdr-gitview
+  checkout (`git diff <prev> <next> > <name>.patch`); a patch that touches
+  `Cargo.lock` goes in `cargoPatches`. `default.nix` links the mods and writes
+  the `config.json` gitview's installer would. The mods run the binary with the
+  app's environment and it looks for `config.json` beside its own path, which a
+  store path isn't, so `config.json` names a wrapper that sets
+  `GITVIEW_HERDR_APP`. gitview finds `hc` on PATH, where the app puts the core
+  it runs first. The Preview's image cache is moved from the read-only mod
+  folder to `data/gitview-diff/cache` in `package.nix`. The mod folder list is in
+  `package.nix`; the build fails when upstream adds or drops one. gitview reads
+  `~/.config/herdr/plugins/config/chmarax.gitview/config.toml` (its `[colors]`
+  too), the TUI plugin's file, which stays unmanaged.
 - **wezterm hands tab/pane/workspace keys to herdr; kitty keeps its own.**
   `home/terminal/wezterm/keymaps.lua` maps them to `DisableDefaultAssignment`
   so they reach herdr, and `wezterm.nix` sets `enable_kitty_keyboard` (needed

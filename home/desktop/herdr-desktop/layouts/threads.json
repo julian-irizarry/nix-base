@@ -530,9 +530,14 @@
                           "id": "changes",
                           "type": "block",
                           "content": {
-                            "mod": "changes",
+                            "mod": "gitview",
                             "props": {
-                              "bare": true
+                              "replaces": {
+                                "mod": "changes",
+                                "props": {
+                                  "bare": true
+                                }
+                              }
                             }
                           }
                         }

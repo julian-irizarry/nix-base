@@ -1,0 +1,935 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 507bfa4..e71b36e 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -548,6 +548,14 @@ dependencies = [
+  "similar",
+  "syntect",
+  "toml",
++ "tree-sitter",
++ "tree-sitter-c",
++ "tree-sitter-cpp",
++ "tree-sitter-highlight",
++ "tree-sitter-nix",
++ "tree-sitter-proto",
++ "tree-sitter-python",
++ "tree-sitter-rust",
+  "two-face",
+  "unicode-width",
+  "windows-sys 0.59.0",
+@@ -1448,6 +1456,12 @@ version = "1.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+ 
++[[package]]
++name = "streaming-iterator"
++version = "0.1.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2b2231b7c3057d5e4ad0156fb3dc807d900806020c5ffa3ee6ff2c8c76fb8520"
++
+ [[package]]
+ name = "strsim"
+ version = "0.11.1"
+@@ -1716,6 +1730,97 @@ version = "1.1.2+spec-1.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
+ 
++[[package]]
++name = "tree-sitter"
++version = "0.27.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a5129de2ccc97808c4583d48f1fb44576d015cf241e432800572bda11ef30c3b"
++dependencies = [
++ "cc",
++ "regex",
++ "serde_json",
++ "streaming-iterator",
++ "tree-sitter-language",
++]
++
++[[package]]
++name = "tree-sitter-c"
++version = "0.24.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a9b2eb57a55fed6b00812912e730b7a275cf4fe98bfd6a5d76263d4438371728"
++dependencies = [
++ "cc",
++ "tree-sitter-language",
++]
++
++[[package]]
++name = "tree-sitter-cpp"
++version = "0.23.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "df2196ea9d47b4ab4a31b9297eaa5a5d19a0b121dceb9f118f6790ad0ab94743"
++dependencies = [
++ "cc",
++ "tree-sitter-language",
++]
++
++[[package]]
++name = "tree-sitter-highlight"
++version = "0.27.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0ce02900ff89b5a17054d4be0f4cb9a9ba3fbb6c02c72cc76fb86bf14a6e6f6a"
++dependencies = [
++ "regex",
++ "streaming-iterator",
++ "thiserror 2.0.19",
++ "tree-sitter",
++]
++
++[[package]]
++name = "tree-sitter-language"
++version = "0.1.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
++
++[[package]]
++name = "tree-sitter-nix"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4952a9733f3a98f6683a0ccd1035d84ab7a52f7e84eeed58548d86765ad92de3"
++dependencies = [
++ "cc",
++ "tree-sitter-language",
++]
++
++[[package]]
++name = "tree-sitter-proto"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9c93b6f1ed20de442e900eb636f2176af6063953dfaa9f76bf168dd3b490a3a1"
++dependencies = [
++ "cc",
++ "tree-sitter-language",
++]
++
++[[package]]
++name = "tree-sitter-python"
++version = "0.25.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6bf85fd39652e740bf60f46f4cda9492c3a9ad75880575bf14960f775cb74a1c"
++dependencies = [
++ "cc",
++ "tree-sitter-language",
++]
++
++[[package]]
++name = "tree-sitter-rust"
++version = "0.24.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "439e577dbe07423ec2582ac62c7531120dbfccfa6e5f92406f93dd271a120e45"
++dependencies = [
++ "cc",
++ "tree-sitter-language",
++]
++
+ [[package]]
+ name = "two-face"
+ version = "0.5.1"
+diff --git a/Cargo.toml b/Cargo.toml
+index e055f53..709af64 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -27,6 +27,14 @@ sha2 = "0.10.9"
+ similar = "3.1.1"
+ syntect = { version = "5.3.0", default-features = false, features = ["default-onig"] }
+ toml = "1.1.3"
++tree-sitter = "0.27.1"
++tree-sitter-c = "0.24.2"
++tree-sitter-cpp = "0.23.4"
++tree-sitter-highlight = "0.27.1"
++tree-sitter-nix = "0.3.0"
++tree-sitter-proto = "0.6.0"
++tree-sitter-python = "0.25.0"
++tree-sitter-rust = "0.24.2"
+ two-face = { version = "0.5.1", default-features = false, features = ["syntect-onig"] }
+ unicode-width = "0.2.2"
+ 
+diff --git a/README.md b/README.md
+index b728264..784f4f8 100644
+--- a/README.md
++++ b/README.md
+@@ -36,9 +36,11 @@ line you're on. You never leave Herdr.
+   on a file, a folder or a whole section; discards confirm first. Write the
+   commit message right in the panel (`shift+enter` for more lines) and
+   commit what's staged, or everything when nothing is.
+-- **Readable diffs** - syntax highlighting (dark or light, to match your
+-  app theme), added and removed lines tinted in the theme's colors,
+-  word-level emphasis on edited lines, and collapsible context folds.
++- **Readable diffs** - syntax highlighting (tree-sitter for Rust, Protobuf,
++  Nix, Python and C++, bat's syntect grammars for everything else; dark or
++  light, to match your app theme), added and removed lines tinted in the
++  theme's colors, word-level emphasis on edited lines, and collapsible
++  context folds.
+ - **Preview** - markdown renders, images show, and a changed image shows
+   before and after side by side. One click switches back to the diff.
+ - **Edit in real nvim** - `Enter` turns the diff pane into your nvim, at the
+@@ -190,7 +192,8 @@ Windows (the `windows-real-app` workflow, by hand). How the mods are built: [her
+ 
+ The structured diff renderer and highlighting approach are ported, in
+ simplified form, from [herdr-reviewr](https://github.com/persiyanov/herdr-reviewr)
+-(MIT).
++(MIT). The Protobuf highlight query is vendored from
++[tree-sitter-proto](https://github.com/coder3101/tree-sitter-proto) (MIT).
+ 
+ ## License
+ 
+diff --git a/src/preview/highlight.rs b/src/preview/highlight.rs
+index e7eab63..b30a814 100644
+--- a/src/preview/highlight.rs
++++ b/src/preview/highlight.rs
+@@ -1,5 +1,6 @@
+-//! Syntax highlighting via syntect + two-face (bat's broad syntax set),
+-//! after persiyanov/herdr-reviewr's `highlight.rs` (MIT).
++//! Syntax highlighting: tree-sitter for the bundled grammars (`treesitter`),
++//! otherwise syntect + two-face (bat's broad syntax set), after
++//! persiyanov/herdr-reviewr's `highlight.rs` (MIT).
+ //!
+ //! Produces per-line runs of `(text, fg-rgb)`; the renderer adds diff
+ //! backgrounds on top, so only token colors come from the syntax theme.
+@@ -12,6 +13,8 @@ use syntect::parsing::{SyntaxReference, SyntaxSet};
+ use syntect::util::LinesWithEndings;
+ use two_face::theme::EmbeddedThemeName;
+ 
++use super::treesitter::{self, CaptureColors, Outcome};
++
+ /// Lines parsed above a hunk to prime the grammar state.
+ const LEAD_IN: usize = 20;
+ 
+@@ -39,6 +42,7 @@ fn themes() -> &'static two_face::theme::EmbeddedLazyThemeSet {
+ 
+ pub struct Highlighter {
+     theme: Theme,
++    capture_colors: CaptureColors,
+     pub default_fg: Rgb,
+ }
+ 
+@@ -54,12 +58,16 @@ impl Highlighter {
+             .settings
+             .foreground
+             .map_or((0xc8, 0xc8, 0xc8), |c| (c.r, c.g, c.b));
+-        Highlighter { theme, default_fg }
++        Highlighter {
++            capture_colors: CaptureColors::new(&theme),
++            theme,
++            default_fg,
++        }
+     }
+ 
+     /// Do we know the language of files with this extension?
+     pub fn knows(extension: Option<&str>) -> bool {
+-        Self::syntax_for(extension).is_some()
++        treesitter::supports(extension) || Self::syntax_for(extension).is_some()
+     }
+ 
+     /// The grammar for a file extension, if we know the language.
+@@ -94,6 +102,18 @@ impl Highlighter {
+         wanted: &[usize],
+         keep_going: &mut dyn FnMut() -> bool,
+     ) -> Option<Vec<(usize, Vec<Run>)>> {
++        match treesitter::highlight_lines(
++            lines,
++            extension,
++            wanted,
++            &self.capture_colors,
++            self.default_fg,
++            keep_going,
++        ) {
++            Outcome::Lines(out) => return Some(out),
++            Outcome::Cancelled => return None,
++            Outcome::Unavailable => {}
++        }
+         let mut out = Vec::with_capacity(wanted.len());
+         let Some(syntax) = Self::syntax_for(extension) else {
+             for &i in wanted {
+@@ -155,6 +175,18 @@ impl Highlighter {
+     /// Highlight `content` line by line; each inner Vec is one line's runs.
+     /// Unknown language → one plain run per line.
+     pub fn highlight(&self, content: &str, extension: Option<&str>) -> Vec<Vec<Run>> {
++        let lines: Vec<&str> = LinesWithEndings::from(content).collect();
++        let all: Vec<usize> = (0..lines.len()).collect();
++        if let Outcome::Lines(out) = treesitter::highlight_lines(
++            &lines,
++            extension,
++            &all,
++            &self.capture_colors,
++            self.default_fg,
++            &mut || true,
++        ) {
++            return out.into_iter().map(|(_, runs)| runs).collect();
++        }
+         let Some(syntax) = Self::syntax_for(extension) else {
+             return content.lines().map(|l| self.plain(l)).collect();
+         };
+diff --git a/src/preview/mod.rs b/src/preview/mod.rs
+index 5e865de..465c3a4 100644
+--- a/src/preview/mod.rs
++++ b/src/preview/mod.rs
+@@ -10,6 +10,7 @@ pub mod highlight;
+ pub mod render;
+ pub mod session;
+ pub mod telemetry;
++mod treesitter;
+ pub mod ui;
+ pub mod worker;
+ 
+diff --git a/src/preview/queries/proto-highlights.scm b/src/preview/queries/proto-highlights.scm
+new file mode 100644
+index 0000000..cf4b648
+--- /dev/null
++++ b/src/preview/queries/proto-highlights.scm
+@@ -0,0 +1,193 @@
++;; From coder3101/tree-sitter-proto v0.6.0 queries/highlights.scm, which its
++;; crate ships but does not export. MIT, Copyright (c) 2024-2025 Mohammad Ashar Khan.
++
++(package
++  (full_ident
++    (identifier) @module))
++
++(extend
++  (full_ident
++    (identifier) @type))
++
++(constant
++  (full_ident
++    (identifier) @constant))
++
++(field
++  (identifier) @property)
++
++(map_field
++  (identifier) @property)
++
++(oneof
++  (identifier) @type)
++
++(oneof_field
++  (identifier) @property)
++
++(field_option
++  (identifier) @property)
++
++(enum_value_option
++  (identifier) @property)
++
++(block_lit
++  (identifier) @property)
++
++; Extension names and Any type URLs in aggregate option values,
++; e.g. { [foo.bar]: 1 } and { [type.googleapis.com/foo.Bar]: {} }
++(extension_name
++  name: (full_ident
++    (identifier) @variable))
++
++(extension_name
++  type: (full_ident
++    (identifier) @type))
++
++; Extension option names, e.g. option (foo.bar) = ...
++; Also matches field/enum-value options, e.g. [(foo.bar) = ...]
++[
++  (option
++    (full_ident
++      (identifier) @variable))
++  (field_option
++    (full_ident
++      (identifier) @variable))
++  (enum_value_option
++    (full_ident
++      (identifier) @variable))
++]
++
++[
++  (option
++    (full_ident
++      (identifier)
++      (identifier) @variable.member))
++  (field_option
++    (full_ident
++      (identifier)
++      (identifier) @variable.member))
++  (enum_value_option
++    (full_ident
++      (identifier)
++      (identifier) @variable.member))
++]
++
++; Bare option names, e.g. option java_package = ...
++; Also matches the trailing segments of a parenthesized name,
++; e.g. option (foo.bar).baz = ...
++; Matches the @property treatment of bare field_option/enum_value_option
++; names below, since these all name a field on a proto *Options message.
++(option
++  (identifier) @property)
++
++[
++  "option"
++  "syntax"
++  "edition"
++] @keyword.directive
++
++[
++  "reserved"
++  "to"
++  "max"
++] @keyword
++
++[
++  "enum"
++  "extend"
++  "extensions"
++  "group"
++  "message"
++  "map"
++  "oneof"
++  "service"
++] @keyword.type
++
++"rpc" @keyword.function
++
++"returns" @keyword.return
++
++[
++  "export"
++  "local"
++  "optional"
++  "repeated"
++  "required"
++  "stream"
++  "weak"
++  "public"
++] @keyword.modifier
++
++[
++  "package"
++  "import"
++] @keyword.import
++
++[
++  (key_type)
++  (type)
++] @type.builtin
++
++[
++  (message_name)
++  (enum_name)
++  (service_name)
++  (message_or_enum_type)
++] @type
++
++(rpc_name) @function.method
++
++(enum_field
++  (identifier) @constant)
++
++(string) @string
++
++; reserved names are their own node type rather than (string), so they need
++; their own rule - without it they are the only unhighlighted literal.
++(reserved_identifier) @string
++
++(import
++  path: (string) @string.special.path)
++
++(syntax
++  version: (string) @string.special.symbol)
++
++(escape_sequence) @string.escape
++
++(int_lit) @number
++
++(float_lit) @number.float
++
++[
++  (true)
++  (false)
++] @boolean
++
++(comment) @spell
++
++(comment) @comment
++
++[
++  "("
++  ")"
++  "["
++  "]"
++  "{"
++  "}"
++  "<"
++  ">"
++] @punctuation.bracket
++
++[
++  ";"
++  ","
++  "."
++  ":"
++] @punctuation.delimiter
++
++[
++  "="
++  "-"
++  "+"
++] @operator
+diff --git a/src/preview/treesitter.rs b/src/preview/treesitter.rs
+new file mode 100644
+index 0000000..74ad772
+--- /dev/null
++++ b/src/preview/treesitter.rs
+@@ -0,0 +1,453 @@
++//! Tree-sitter highlighting for the bundled grammars (Rust, Protobuf, Nix,
++//! Python, C++). Captures take their colors from the active syntect theme, so
++//! a diff reads the same whichever backend colored it. Other languages, and
++//! any failure here, fall back to syntect (`highlight.rs`).
++
++use std::borrow::Cow;
++use std::sync::OnceLock;
++
++use syntect::highlighting::{Highlighter as ThemeHighlighter, Theme};
++use syntect::parsing::Scope;
++use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
++
++use super::highlight::{Rgb, Run};
++
++/// Tree-sitter parses both whole sides for every build, about 10ms per 50KB;
++/// past this size the windowed syntect path keeps a big file responsive.
++const MAX_BYTES: usize = 256 << 10;
++
++/// `keep_going` is polled every this many highlight events.
++const CHECK_EVERY: usize = 512;
++
++/// Capture names we color, each with the TextMate scope whose theme color it
++/// takes. tree-sitter maps a capture to its longest listed prefix
++/// (`function.method.call` -> `function.method`); unlisted captures, and those
++/// with an empty scope, keep the default color.
++const CAPTURES: &[(&str, &str)] = &[
++    ("attribute", "entity.other.attribute-name"),
++    ("boolean", "constant.language"),
++    ("comment", "comment"),
++    ("constant", "constant.other"),
++    ("constant.builtin", "constant.language"),
++    ("constructor", "entity.name.type"),
++    ("escape", "constant.character.escape"),
++    ("function", "entity.name.function"),
++    ("function.builtin", "support.function"),
++    ("function.macro", "entity.name.function.macro"),
++    ("keyword", "keyword"),
++    ("keyword.type", "storage.type"),
++    ("label", "entity.name.label"),
++    ("module", "entity.name.namespace"),
++    ("number", "constant.numeric"),
++    ("operator", "keyword.operator"),
++    ("property", "variable.other.member"),
++    ("punctuation", ""),
++    ("string", "string.quoted"),
++    ("string.escape", "constant.character.escape"),
++    ("string.special", "string.other"),
++    ("type", "entity.name.type"),
++    ("type.builtin", "storage.type"),
++    // Plain locals stay default-colored, as syntect's grammars leave them.
++    ("variable", ""),
++    ("variable.builtin", "variable.language"),
++    ("variable.member", "variable.other.member"),
++    ("variable.parameter", "variable.parameter"),
++];
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++enum Lang {
++    Rust,
++    Proto,
++    Nix,
++    Python,
++    Cpp,
++}
++
++impl Lang {
++    const ALL: [Lang; 5] = [Lang::Rust, Lang::Proto, Lang::Nix, Lang::Python, Lang::Cpp];
++
++    fn from_extension(ext: &str) -> Option<Lang> {
++        Some(match ext {
++            "rs" => Lang::Rust,
++            "proto" => Lang::Proto,
++            "nix" => Lang::Nix,
++            "py" | "pyi" => Lang::Python,
++            "cc" | "cpp" | "cxx" | "c++" | "hh" | "hpp" | "hxx" | "h++" => Lang::Cpp,
++            _ => return None,
++        })
++    }
++
++    /// Built once per process; `None` if the bundled query fails to compile.
++    fn config(self) -> Option<&'static HighlightConfiguration> {
++        static CONFIGS: [OnceLock<Option<HighlightConfiguration>>; Lang::ALL.len()] =
++            [const { OnceLock::new() }; Lang::ALL.len()];
++        CONFIGS[self as usize]
++            .get_or_init(|| self.build().ok())
++            .as_ref()
++    }
++
++    fn build(self) -> Result<HighlightConfiguration, tree_sitter::QueryError> {
++        let (language, name, query): (tree_sitter::Language, _, Cow<str>) = match self {
++            Lang::Rust => (
++                tree_sitter_rust::LANGUAGE.into(),
++                "rust",
++                tree_sitter_rust::HIGHLIGHTS_QUERY.into(),
++            ),
++            Lang::Proto => (
++                tree_sitter_proto::LANGUAGE.into(),
++                "proto",
++                include_str!("queries/proto-highlights.scm").into(),
++            ),
++            Lang::Nix => (
++                tree_sitter_nix::LANGUAGE.into(),
++                "nix",
++                tree_sitter_nix::HIGHLIGHTS_QUERY.into(),
++            ),
++            Lang::Python => (
++                tree_sitter_python::LANGUAGE.into(),
++                "python",
++                tree_sitter_python::HIGHLIGHTS_QUERY.into(),
++            ),
++            // C++'s query only adds to C's; tree-sitter's own config loads
++            // C's first.
++            Lang::Cpp => (
++                tree_sitter_cpp::LANGUAGE.into(),
++                "cpp",
++                format!(
++                    "{}\n{}",
++                    tree_sitter_c::HIGHLIGHT_QUERY,
++                    tree_sitter_cpp::HIGHLIGHT_QUERY
++                )
++                .into(),
++            ),
++        };
++        let mut config = HighlightConfiguration::new(language, name, &query, "", "")?;
++        let names: Vec<&str> = CAPTURES.iter().map(|(name, _)| *name).collect();
++        config.configure(&names);
++        Ok(config)
++    }
++}
++
++/// Does tree-sitter handle files with this extension?
++pub fn supports(extension: Option<&str>) -> bool {
++    extension
++        .and_then(Lang::from_extension)
++        .and_then(Lang::config)
++        .is_some()
++}
++
++/// `CAPTURES` resolved against a syntect theme, indexed like `CAPTURES`;
++/// `None` keeps the default color.
++#[derive(Debug, Clone)]
++pub struct CaptureColors(Vec<Option<Rgb>>);
++
++impl CaptureColors {
++    pub fn new(theme: &Theme) -> CaptureColors {
++        let lookup = ThemeHighlighter::new(theme);
++        CaptureColors(
++            CAPTURES
++                .iter()
++                .map(|(_, scope)| {
++                    let scope = Scope::new(scope).ok().filter(|_| !scope.is_empty())?;
++                    let fg = lookup.style_for_stack(&[scope]).foreground;
++                    Some((fg.r, fg.g, fg.b))
++                })
++                .collect(),
++        )
++    }
++}
++
++pub enum Outcome {
++    Lines(Vec<(usize, Vec<Run>)>),
++    /// `keep_going` said stop.
++    Cancelled,
++    /// Not a bundled language, too big, or the parse failed: use syntect.
++    Unavailable,
++}
++
++/// Highlight the `wanted` lines (0-based, ascending) of `lines` (each with
++/// its `\n`), parsing the whole side once.
++pub fn highlight_lines(
++    lines: &[&str],
++    extension: Option<&str>,
++    wanted: &[usize],
++    colors: &CaptureColors,
++    default_fg: Rgb,
++    keep_going: &mut dyn FnMut() -> bool,
++) -> Outcome {
++    let Some(config) = extension
++        .and_then(Lang::from_extension)
++        .and_then(Lang::config)
++    else {
++        return Outcome::Unavailable;
++    };
++    let source = lines.concat();
++    if source.len() > MAX_BYTES {
++        return Outcome::Unavailable;
++    }
++    if !keep_going() {
++        return Outcome::Cancelled;
++    }
++    let mut highlighter = Highlighter::new();
++    let Ok(events) = highlighter.highlight(config, source.as_bytes(), None, None, |_| None) else {
++        return Outcome::Unavailable;
++    };
++
++    let mut wanted = wanted.iter().copied().filter(|&i| i < lines.len());
++    let mut next = wanted.next();
++    let mut out = Vec::new();
++    let mut line = 0;
++    let mut runs: Vec<Run> = Vec::new();
++    // Effective capture per open highlight. Captures that open together cover
++    // the same text, and the first (earliest pattern) wins, as in tree-sitter;
++    // one opening later inside another (an escape in a string) takes over.
++    let mut stack: Vec<usize> = Vec::new();
++    let mut opened_together = false;
++    for (n, event) in events.enumerate() {
++        if next.is_none() {
++            break;
++        }
++        if n % CHECK_EVERY == 0 && n > 0 && !keep_going() {
++            return Outcome::Cancelled;
++        }
++        let (start, end) = match event {
++            Ok(HighlightEvent::HighlightStart(h)) => {
++                let outer = stack.last().copied().filter(|_| opened_together);
++                stack.push(outer.unwrap_or(h.0));
++                opened_together = true;
++                continue;
++            }
++            Ok(HighlightEvent::HighlightEnd) => {
++                stack.pop();
++                continue;
++            }
++            Ok(HighlightEvent::Source { start, end }) => {
++                opened_together = false;
++                (start, end)
++            }
++            Err(_) => return Outcome::Unavailable,
++        };
++        let Some(text) = source.get(start..end) else {
++            return Outcome::Unavailable;
++        };
++        let color = stack
++            .last()
++            .and_then(|&i| colors.0.get(i).copied().flatten())
++            .unwrap_or(default_fg);
++        for piece in text.split_inclusive('\n') {
++            let ends_line = piece.ends_with('\n');
++            let piece = piece.strip_suffix('\n').unwrap_or(piece);
++            if next == Some(line) && !piece.is_empty() {
++                push_run(&mut runs, piece, color);
++            }
++            if ends_line {
++                if next == Some(line) {
++                    out.push((line, finish(&mut runs, default_fg)));
++                    next = wanted.next();
++                }
++                line += 1;
++            }
++        }
++    }
++    // A last line without a trailing newline never saw its `\n`.
++    if next == Some(line) {
++        out.push((line, finish(&mut runs, default_fg)));
++    }
++    Outcome::Lines(out)
++}
++
++/// Append to the line's runs, merging into the last one when the color matches.
++fn push_run(runs: &mut Vec<Run>, text: &str, color: Rgb) {
++    match runs.last_mut() {
++        Some(last) if last.color == color => last.text.push_str(text),
++        _ => runs.push(Run {
++            text: text.to_string(),
++            color,
++        }),
++    }
++}
++
++/// Take a finished line's runs; an empty line still gets one (empty) run.
++fn finish(runs: &mut Vec<Run>, default_fg: Rgb) -> Vec<Run> {
++    if runs.is_empty() {
++        runs.push(Run {
++            text: String::new(),
++            color: default_fg,
++        });
++    }
++    std::mem::take(runs)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use two_face::theme::EmbeddedThemeName;
++
++    fn theme() -> Theme {
++        two_face::theme::extra()
++            .get(EmbeddedThemeName::OneHalfDark)
++            .clone()
++    }
++
++    const FG: Rgb = (1, 2, 3);
++
++    fn color_of(scope: &str) -> Rgb {
++        let theme = theme();
++        let fg = ThemeHighlighter::new(&theme)
++            .style_for_stack(&[Scope::new(scope).unwrap()])
++            .foreground;
++        (fg.r, fg.g, fg.b)
++    }
++
++    fn run(src: &str, ext: &str, wanted: &[usize]) -> Outcome {
++        let lines: Vec<&str> = src.split_inclusive('\n').collect();
++        let colors = CaptureColors::new(&theme());
++        highlight_lines(&lines, Some(ext), wanted, &colors, FG, &mut || true)
++    }
++
++    fn lines_of(src: &str, ext: &str) -> Vec<(usize, Vec<Run>)> {
++        let all: Vec<usize> = (0..src.split_inclusive('\n').count()).collect();
++        match run(src, ext, &all) {
++            Outcome::Lines(out) => out,
++            _ => panic!("{ext}: expected tree-sitter lines"),
++        }
++    }
++
++    fn color_at(runs: &[Run], word: &str) -> Rgb {
++        let mut col = 0;
++        for r in runs {
++            if let Some(i) = r.text.find(word) {
++                assert!(i + word.len() <= r.text.len(), "{word} spans runs");
++                return r.color;
++            }
++            col += r.text.len();
++        }
++        panic!("{word} not found in {runs:?} ({col} chars)");
++    }
++
++    #[test]
++    fn every_bundled_query_compiles() {
++        for lang in Lang::ALL {
++            assert!(lang.config().is_some(), "{lang:?} query failed to compile");
++        }
++    }
++
++    #[test]
++    fn rust_tokens_take_the_theme_colors() {
++        let out = lines_of("fn main() {\n    let x = 1;\n}\n", "rs");
++        let first = &out[0].1;
++        assert_eq!(color_at(first, "fn"), color_of("keyword"));
++        assert_eq!(color_at(first, "main"), color_of("entity.name.function"));
++        assert_ne!(color_of("keyword"), FG, "theme must color keywords");
++        assert_eq!(color_at(&out[1].1, "1"), color_of("constant.numeric"));
++    }
++
++    #[test]
++    fn runs_rebuild_each_line_exactly() {
++        let samples = [
++            (
++                "rs",
++                "/// doc\npub struct A { b: u8 }\n\nfn f() -> &'static str { \"é\" }",
++            ),
++            (
++                "proto",
++                "syntax = \"proto3\";\nmessage M {\n  string id = 1;\n}\n",
++            ),
++            (
++                "nix",
++                "{ pkgs, ... }:\n{\n  x = pkgs.hello; # c\n  y = if true then 1 else 2;\n}\n",
++            ),
++            ("py", "def f(a: int) -> str:\n    return f\"{a}\"\n"),
++            (
++                "cpp",
++                "#include <vector>\nint main() {\n  std::vector<int> v{1};\n  return 0;\n}\n",
++            ),
++        ];
++        for (ext, src) in samples {
++            let out = lines_of(src, ext);
++            let lines: Vec<&str> = src.split_inclusive('\n').collect();
++            assert_eq!(out.len(), lines.len(), "{ext}");
++            for ((i, runs), line) in out.iter().zip(&lines) {
++                let text: String = runs.iter().map(|r| r.text.as_str()).collect();
++                assert_eq!(text, line.trim_end_matches('\n'), "{ext} line {i}");
++                assert!(!runs.is_empty(), "{ext} line {i} has a run");
++            }
++            let colors: std::collections::HashSet<Rgb> = out
++                .iter()
++                .flat_map(|(_, r)| r.iter().map(|r| r.color))
++                .collect();
++            assert!(colors.len() > 2, "{ext}: only {colors:?}");
++        }
++    }
++
++    #[test]
++    fn captures_opening_together_take_the_first_ones_color() {
++        // Nix tags an attribute name `@property` on its attrpath and
++        // `@variable` on the identifier inside: same text, property wins.
++        let out = lines_of("{\n  x = 1;\n}\n", "nix");
++        assert_eq!(color_at(&out[1].1, "x"), color_of("variable.other.member"));
++        // An escape inside a string still gets its own color.
++        let out = lines_of("let s = \"a\\nb\";\n", "rs");
++        assert_eq!(
++            color_at(&out[0].1, "\\n"),
++            color_of("constant.character.escape")
++        );
++        assert_eq!(color_at(&out[0].1, "b"), color_of("string.quoted"));
++    }
++
++    #[test]
++    fn a_block_comment_colors_every_line_it_spans() {
++        let out = lines_of("/* one\n   two */\nlet x = 1;\n", "rs");
++        let comment = color_of("comment");
++        assert_eq!(
++            out[0].1.iter().map(|r| r.color).collect::<Vec<_>>(),
++            [comment]
++        );
++        assert_eq!(
++            out[1].1.iter().map(|r| r.color).collect::<Vec<_>>(),
++            [comment]
++        );
++    }
++
++    #[test]
++    fn only_wanted_lines_come_back() {
++        let Outcome::Lines(out) = run("let a = 1;\n\nlet c = 3;", "rs", &[1, 2, 9]) else {
++            panic!("expected lines");
++        };
++        let got: Vec<usize> = out.iter().map(|(i, _)| *i).collect();
++        assert_eq!(got, [1, 2], "out-of-range lines are dropped");
++        assert_eq!(
++            out[0].1,
++            [Run {
++                text: String::new(),
++                color: FG
++            }],
++            "empty line"
++        );
++        assert!(out[1].1.len() > 1, "last line without a newline is colored");
++    }
++
++    #[test]
++    fn unsupported_or_oversized_input_is_unavailable() {
++        assert!(matches!(
++            run("let x = 1;\n", "js", &[0]),
++            Outcome::Unavailable
++        ));
++        let big = "x = 1\n".repeat(MAX_BYTES / 6 + 1);
++        assert!(matches!(run(&big, "py", &[0]), Outcome::Unavailable));
++        assert!(!supports(Some("js")) && !supports(None) && supports(Some("proto")));
++    }
++
++    #[test]
++    fn keep_going_false_cancels() {
++        let src = "let x = 1;\n".repeat(2000);
++        let lines: Vec<&str> = src.split_inclusive('\n').collect();
++        let colors = CaptureColors::new(&theme());
++        let mut calls = 0;
++        let outcome = highlight_lines(&lines, Some("rs"), &[1999], &colors, FG, &mut || {
++            calls += 1;
++            calls < 2
++        });
++        assert!(matches!(outcome, Outcome::Cancelled));
++    }
++}

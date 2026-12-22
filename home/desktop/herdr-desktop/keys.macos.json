@@ -4,7 +4,9 @@
     "cmd-h": "app.hide",
     "cmd-alt-h": "app.hide_others",
     "cmd-m": "window.minimize",
-    "cmd-,": "app.settings"
+    "cmd-,": "app.settings",
+    "cmd-shift-g": "mod.open:gitview-sidebar",
+    "cmd-g": "mod.open:gitview-tab"
   },
   "terminal": {
     "cmd-a": "terminal.select_all",

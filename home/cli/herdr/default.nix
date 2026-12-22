@@ -87,7 +87,7 @@ in
   # the new release in the herdr checkout and regenerate the stack.
   # config.toml is rendered from ./config.toml and read-only, so herdr's
   # settings UI can't save to it; edit the template instead. GitHub plugins
-  # (gitview, herdr-plus, herdr-splits) are installed by hand with
+  # (gitview's TUI side, herdr-plus, herdr-splits) are installed by hand with
   # `herdr plugin install`, they build from their own repos.
   xdg.configFile."herdr/config.toml".text = configToml;
 

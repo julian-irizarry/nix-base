@@ -60,6 +60,8 @@
     "f2": "tab.rename",
     "shift-f2": "space.rename",
     "ctrl-alt-t": "mod.open:threads-side",
+    "ctrl-alt-shift-g": "mod.open:gitview-sidebar",
+    "ctrl-alt-g": "mod.open:gitview-tab",
     "ctrl-shift-enter": "pane.split:right",
     "ctrl-shift-g": "mod.open:threads-side",
     "ctrl-shift-f": "pane.zoom",

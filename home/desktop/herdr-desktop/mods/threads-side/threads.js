@@ -279,6 +279,11 @@ export class ThreadStore {
     )
       focusOn(null);
     this.seenOther = seen;
+    if (!seen) return;
+    const key = `others-${space.machine ?? ""}`;
+    if (this.last[key] === seen) return;
+    this.last[key] = seen; // where the Spaces heading goes
+    this.save("last", this.last);
   }
 
   // Showing a space expands its thread and makes it the one to come back to.
@@ -1041,7 +1046,13 @@ export class ThreadStore {
     const name = machine ?? "",
       folded = this.othersFolded.has(name),
       fold = () => this.foldOthers(name),
-      id = `others-${name}`;
+      id = `others-${name}`,
+      last = mine.find((s) => s.id === this.last[id]) ?? mine[0];
+    // As on a thread: into the space last used.
+    const go = () => {
+      if (folded) fold();
+      if (last) run("space.select", { id: last.id });
+    };
     const look = layoutOptions().scratch_look ?? "tray",
       tiles = look === "tiles",
       agents = mine.flatMap((s) => live.get(s.id) ?? []);
@@ -1050,8 +1061,8 @@ export class ThreadStore {
       isOpen: !folded,
       open: fold,
       close: fold,
-      go: fold,
-      stays: true,
+      go,
+      stays: !last,
       add: (cx) => newScratch(machine, cx),
     });
     const add = h_flex()
@@ -1083,7 +1094,8 @@ export class ThreadStore {
       .cursor_pointer()
       .tooltip("Spaces that belong to no thread")
       .on_click((_e, cx) => {
-        fold();
+        if (folded || (last && !mine.some((s) => s.active))) go();
+        else fold();
         cx.notify();
       })
       .child(div().flex_1().font_medium().child("Spaces"))

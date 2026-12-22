@@ -264,16 +264,6 @@ export function tabRoom(room, names, each) {
   return Math.max(2, Math.floor((room - GAP - name - each) / each));
 }
 
-// Whether the counts (`texts`, at 11 px) fit after the whole name on its line.
-export const inlineFits = (room, name, texts, edge) =>
-  nameWidth(name) +
-    GAP +
-    Math.max(
-      edge,
-      texts.reduce((n, x) => n + [...x].length * 6.7 + GAP, 0),
-    ) <=
-  room;
-
 // The least used of `n` colors: `keep` when nothing is used less, else the first.
 export function spare(used, n, keep = 0) {
   const count = (i) => used.filter((x) => x === i).length;

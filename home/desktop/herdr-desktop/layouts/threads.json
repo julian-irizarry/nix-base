@@ -593,7 +593,8 @@
   "title": "Threads",
   "window_blur": true,
   "colors": {
-    "background": "#17191d00"
+    "background": "#17191d00",
+    "popover": "#0b0c0e"
   },
   "terminal_opacity": 0
 }

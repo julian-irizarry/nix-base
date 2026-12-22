@@ -317,6 +317,23 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   `package.nix`; the build fails when upstream adds or drops one. gitview reads
   `~/.config/herdr/plugins/config/chmarax.gitview/config.toml` (its `[colors]`
   too), the TUI plugin's file, which stays unmanaged.
+- **`herdr-open <file>` previews markdown, HTML and images in Herdr Desktop.**
+  `hopen` is its alias (`home.shellAliases`). The `file-preview` mod renders the
+  file read-only: a new tab by default, `--split` for a vsplit, `--dialog` for a
+  dialog (`file-preview-dialog` launcher; `mod.open` takes no props, so it reads
+  a request file under `data/file-preview/`). Cmd-click (Ctrl-click on Linux)
+  on a path in a terminal
+  opens a tab through `link.js`, and the Threads layout's `link_handlers` lists
+  the mod. The tab stays unnamed, because the Threads sidebar gives a named tab
+  its own line. Instead, `herdr-open` names the pane after the file from the
+  `tab.new` / `pane.split` reply (a mod pane isn't told its id), and
+  `threads-tabs` labels an unnamed mod tab with its pane's name. Herdr's
+  markdown view drops local images, so the mod splits the text at lines that
+  are only `![alt](path)` (outside code fences), copies each image to
+  `~/.config/herdr-app/data/file-preview/` (`image()` reads only under the app
+  home) and draws it at its own size. `herdr-app check <folder>` writes `gpui-kit.d.ts` and
+  `jsconfig.json` into the folder. Check a copy under `/tmp`, or delete them
+  before `nix fmt`.
 - **wezterm hands tab/pane/workspace keys to herdr; kitty keeps its own.**
   `home/terminal/wezterm/keymaps.lua` maps them to `DisableDefaultAssignment`
   so they reach herdr, and `wezterm.nix` sets `enable_kitty_keyboard` (needed

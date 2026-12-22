@@ -67,7 +67,20 @@ lib.mkIf
     && lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.herdr-desktop
   )
   {
-    home.packages = [ herdr-desktop ];
+    home.packages = [
+      herdr-desktop
+      # `herdr-open <file>` previews a markdown, HTML or image file in a new tab (mods/file-preview).
+      (pkgs.writeShellApplication {
+        name = "herdr-open";
+        runtimeInputs = [
+          herdr-desktop
+          pkgs.coreutils
+          pkgs.jq
+        ];
+        text = builtins.readFile ./herdr-open.sh;
+      })
+    ];
+    home.shellAliases.hopen = "herdr-open";
 
     # The Threads layout. Everything else in the folder (settings.json, shared.json) is Herdr's to write.
     home.file = {

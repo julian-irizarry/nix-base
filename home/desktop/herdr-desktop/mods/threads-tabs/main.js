@@ -42,7 +42,8 @@ const clean = (s) =>
 const TAB_HEIGHT = 35;
 
 // A tab Herdr named (unnamed, or after its program) follows its agent's live
-// title, as the agents list does; a name the person gave stays.
+// title, as the agents list does; a name the person gave stays. An unnamed
+// tab of a mod (file-preview) goes by its pane's name.
 function label(tab, lead, host, others, short) {
   const prog = lead?.program?.name;
   const own = tab.named && tab.name !== prog;
@@ -51,6 +52,7 @@ function label(tab, lead, host, others, short) {
     : (host ??
       (lead?.program?.agent ? null : place(lead?.cwd, short, others)) ??
       prog ??
+      (lead?.mod ? lead.name || lead.title : null) ??
       "Terminal");
   if (!lead?.program?.agent) return base;
   const live = clean(lead.title);

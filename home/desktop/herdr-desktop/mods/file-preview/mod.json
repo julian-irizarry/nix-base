@@ -1,0 +1,11 @@
+{
+  "place": "none",
+  "title": "File preview",
+  "focusable": true,
+  "link_handlers": [
+    {
+      "kind": "file",
+      "pattern": "(?i)\\.(md|markdown|mdx|html?|png|jpe?g|gif|webp|bmp|ico|svg)$"
+    }
+  ]
+}

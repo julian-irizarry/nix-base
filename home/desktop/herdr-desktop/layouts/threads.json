@@ -591,6 +591,7 @@
   ],
   "theme": "graphite",
   "background": "chrome",
+  "link_handlers": ["file-preview"],
   "terminal_padding": [6, 4],
   "titlebar": "none",
   "traffic_lights": [-100, 16],

@@ -111,7 +111,18 @@ return {
     "mrjones2014/smart-splits.nvim",
     cond = vim.env.HERDR_ENV ~= "1",
     lazy = false,
-    opts = { multiplexer_integration = "kitty" },
+    opts = function()
+      -- Herdr Desktop sends ctrl+hjkl here; past the last split, move its panes.
+      if vim.env.HC_TERMINAL_ID and vim.fn.executable "herdr-app" == 1 then
+        return {
+          multiplexer_integration = false,
+          at_edge = function(ctx)
+            vim.system { "herdr-app", "do", "pane.go", "--direction", ctx.direction }
+          end,
+        }
+      end
+      return { multiplexer_integration = "kitty" }
+    end,
   },
 
   {

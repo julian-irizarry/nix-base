@@ -21,8 +21,13 @@ import time
 from pathlib import Path
 
 VERSION = "0.1.0"
-SCHEMA = 1
+SCHEMA = 2  # thread.json; saved as 1 while every branch has its automatic name
+ANSWER = 1  # the --json answers
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+# What git allows in a branch name, minus a leading dash.
+BRANCH_RE = re.compile(
+    r"^(?![-/.])(?!.*(?:\.\.|//|/\.|@\{|\.lock(?:/|$)))[^\x00-\x20\x7f~^:?*\[\\]+(?<![/.])\Z"
+)
 LOCK_TIMEOUT = 5.0
 STATES = ("active", "archiving", "archived")
 # Set inside git hooks and aliases, they would point every git call here at another repo.
@@ -40,10 +45,10 @@ AGENTS_TEMPLATE = """# {title}
 ## Layout
 
 - This folder is the thread root. The coordinator works here.
-- Each subfolder with a `.git` file is a worktree on branch `threads/{slug}/<folder>`.
+- Each subfolder with a `.git` file is a worktree of one repo, on its own branch, named for the work in that repo.
 - `HANDOFF.md` is the restart point. Only the coordinator edits it.
 - Plans, decisions, reviews and notes go under `docs/`. Helpers write to `docs/notes/`.
-- Add worktrees with `thread add <repo>`. Don't use `herdr worktree remove` or `git worktree remove` here.
+- Add worktrees with `thread add <repo> --branch <name>`. Don't use `herdr worktree remove` or `git worktree remove` here.
 """
 
 HANDOFF_TEMPLATE = """# Handoff: {title}
@@ -68,12 +73,23 @@ A thread is one task. Its folder, `~/sources/threads/<slug>/`, holds one git wor
 
 1. `thread list --include-archived`: if one already covers the task, continue that one, and `thread restore` it first if it's archived.
 2. `thread new --title "Short name of the task"`. `data.root` is its folder.
-3. For each repo the task needs now: `thread add <repo> --thread <slug>`. `thread repos` lists the names. If a repo's name can't be a folder name, add `--key <name>`. Add others later, when they turn out to be needed.
+3. For each repo the task needs now: `thread add <repo> --thread <slug> --branch <name>`, with a name as under Branches. `thread repos` lists the names. If a repo's name can't be a folder name, add `--key <name>`. Add others later, when they turn out to be needed.
 4. Write the goal, and what done looks like, under `## Goal` in the thread's `AGENTS.md`.
 5. If `herdr-app status` works, show it: `herdr-app do space.new --name "<title>" --folder <root> --focus false`.
 6. Tell the user the thread's name and folder.
 
 Ask before creating one the user didn't ask for. A small change in one repo doesn't need a thread.
+
+## Branches
+
+Name each branch for the work in that repo, not for the thread: in a thread that spans repos, each one may do something different. Follow the repo's own rules, in this order:
+
+1. What the user asked for.
+2. What its instructions say (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`).
+3. The pattern of its recent branches: `git branch -r --sort=-committerdate`.
+4. Otherwise `<type>/<short-description>`: `feat/bid-timer`, `fix/login-redirect`, `docs/setup`, `refactor/...`, `chore/...`.
+
+If the pattern needs a ticket number you don't have, ask for it. Without `--branch` the name is `threads/<slug>/<repo>`, a placeholder that says nothing about the work: rename it before the first push, with `git branch -m <name>` in the worktree. Don't rename a branch that was already pushed unless the user asks. Switching branches in a worktree is fine too: archive and restore keep the one it's on.
 
 ## Work in one
 
@@ -267,12 +283,26 @@ def read_manifest(path, slug):
         raise bad("no checkouts")
     for c in manifest["checkouts"]:
         ok = isinstance(c, dict) and all(isinstance(c.get(k), str) for k in ("key", "repo", "branch"))
-        if not ok or not NAME_RE.match(c["key"]) or c["branch"] != f"threads/{slug}/{c['key']}":
+        if not ok or not NAME_RE.match(c["key"]) or not BRANCH_RE.match(c["branch"]):
+            raise bad("a worktree entry is damaged")
+        if not isinstance(c.get("made", ""), str):
             raise bad("a worktree entry is damaged")
     return manifest
 
 
+def auto_branch(slug, key):
+    return f"threads/{slug}/{key}"
+
+
+def made_branch(slug, record):
+    """The branch the thread made for this worktree: the only one it may delete."""
+    return record.get("made") or auto_branch(slug, record["key"])
+
+
 def save(manifest):
+    slug = manifest["slug"]
+    named = any(c["branch"] != auto_branch(slug, c["key"]) or "made" in c for c in manifest["checkouts"])
+    manifest["v"] = 2 if named else 1
     manifest["updated_at"] = now()
     write_atomic(manifest_path(root_of(manifest["slug"])), json.dumps(manifest, indent=2) + "\n")
 
@@ -367,6 +397,18 @@ def branch_checkout(source, branch):
         if wt.get("branch") == f"refs/heads/{branch}":
             return wt["worktree"]
     return None
+
+
+def branch_of(wt):
+    return (wt.get("branch") or "").removeprefix("refs/heads/") or None
+
+
+def was_renamed(source, old, new):
+    """Whether `new` is `old` after git branch -m, not a separate branch."""
+    if ref_exists(source, f"refs/heads/{old}"):
+        return False
+    log = git("reflog", "show", "--format=%gs", f"refs/heads/{new}", cwd=source, check=False).stdout
+    return any(line.startswith(f"Branch: renamed refs/heads/{old} to ") for line in log.splitlines())
 
 
 def checkout_state(root, checkout):
@@ -494,7 +536,7 @@ def cmd_new(args):
             (part / "CLAUDE.md").write_text("@AGENTS.md\n")
             (part / "HANDOFF.md").write_text(HANDOFF_TEMPLATE.format(title=title))
             write_atomic(manifest_path(part), json.dumps({
-                "v": SCHEMA,
+                "v": 1,
                 "id": f"th_{secrets.token_hex(6)}",
                 "slug": slug,
                 "title": title,
@@ -524,7 +566,9 @@ def cmd_add(args):
         )
     check_name("key", key)
     root = root_of(slug)
-    branch = f"threads/{slug}/{key}"
+    if args.branch and not BRANCH_RE.match(args.branch):
+        raise ThreadError("invalid", f"{args.branch!r} isn't a valid branch name", exit_code=2)
+    branch = args.branch or auto_branch(slug, key)
     path = root / key
     with thread_lock(slug):
         manifest = load(slug)
@@ -538,6 +582,13 @@ def cmd_add(args):
         existing = worktree_at(source, path)
         if existing and not path.is_dir():
             raise ThreadError("conflict", missing_worktree(path, source))
+        if record:
+            on = (branch_of(existing) if existing else None) or record["branch"]
+            if args.branch and args.branch != on:
+                raise ThreadError(
+                    "conflict", f"{key} is already on {on}: rename it there with git branch -m {args.branch}"
+                )
+            branch = on
         if record and existing:
             return {"key": key, "repo": args.repo, "path": str(path), "branch": branch, "created": False}
         if existing:
@@ -554,11 +605,19 @@ def cmd_add(args):
             remotes = git(
                 "for-each-ref", "--format=%(refname)", f"refs/remotes/*/{branch}", cwd=source
             ).stdout.split()
-            for remote in remotes:
+            if args.branch and not record and ref_exists(source, f"refs/heads/{branch}"):
+                raise ThreadError(
+                    "conflict",
+                    f"{branch} already exists in {args.repo}: pick another name,"
+                    " or add it without --branch and switch to that one in the worktree",
+                    {"ref": f"refs/heads/{branch}"},
+                )
+            for remote in remotes if not record else ():
                 if not is_ancestor(source, remote, base):
                     raise ThreadError(
                         "conflict",
-                        f"{remote} already exists, maybe from another machine; pick another --key",
+                        f"{remote} already exists, maybe from another machine:"
+                        f" pick another {'--branch' if args.branch else '--key'}",
                         {"remote_ref": remote},
                     )
             for old in () if record else (f"refs/heads/{branch}", f"refs/threads/{slug}/{key}"):
@@ -587,6 +646,7 @@ def cmd_add(args):
                 "base": base,
                 "added_at": now(),
                 "request_id": args.request_id,
+                **({"made": branch} if args.branch else {}),
             })
             save(manifest)
     bump_generation()
@@ -730,8 +790,21 @@ def inspect_for_archive(root, record, resuming):
     item["head"] = wt["HEAD"]
     if "locked" in wt:
         item["blockers"].append("the worktree is locked: git worktree unlock")
-    if wt.get("branch") != f"refs/heads/{record['branch']}":
-        item["blockers"].append(f"not on {record['branch']}: switch back to it")
+    item["branch"] = branch_of(wt)
+    if not item["branch"]:
+        item["blockers"].append("not on a branch: switch to one, or make one with git switch -c")
+    else:
+        slug, made = root.name, made_branch(root.name, record)
+        if made != item["branch"] and was_renamed(source, made, item["branch"]):
+            made = item["branch"]
+        if made != auto_branch(slug, record["key"]):
+            item["made"] = made
+        if made != item["branch"] and ref_exists(source, f"refs/heads/{made}"):
+            left = git(
+                "rev-list", "--count", f"refs/heads/{made}", "--not", "HEAD", "--remotes", cwd=path
+            ).stdout.strip()
+            if left != "0":
+                item["warnings"].append(f"{made} has {plural(left, 'commit')} that {item['branch']} doesn't")
     # Without its .git file, git would answer for whatever repo is further up.
     status = git("status", "--porcelain=v1", "-uall", cwd=path, check=False) if (path / ".git").is_file() else None
     if status is None or status.returncode != 0:
@@ -840,6 +913,9 @@ def archive_one(slug, root, record, item, resuming, manifest):
         # The ref keeps the commit reachable even if the branch is deleted later.
         git("update-ref", archive_ref, item["head"], cwd=source)
         record["archived_head"] = item["head"]
+        record["branch"] = item["branch"]
+        if "made" in item:
+            record["made"] = item["made"]
         save(manifest)
         # Git's own last check for new files follows this setting, so don't let a user's config hide them.
         git(
@@ -867,10 +943,8 @@ def inspect_for_restore(slug, root, record):
     archive_ref = f"refs/threads/{slug}/{record['key']}"
     wt = worktree_at(source, path)
     if wt:
-        if wt.get("branch") == f"refs/heads/{branch}":
-            item["action"] = "already_restored"
-        else:
-            item["blockers"].append(f"{path} is a worktree on another branch")
+        item["action"] = "already_restored"
+        item["branch"] = branch_of(wt)
     elif path.exists():
         item["blockers"].append(f"{path} already exists; move it away")
     elif ref_exists(source, f"refs/heads/{branch}"):
@@ -931,18 +1005,22 @@ def inspect_for_delete(slug, root, record, with_refs):
     except ThreadError:
         item["blockers"].append(f"repo {record['repo']} not found; can't delete its branches")
         return item
-    branch = f"refs/heads/{record['branch']}"
+    made = made_branch(slug, record)
+    branch, current = f"refs/heads/{made}", f"refs/heads/{record['branch']}"
+    # A branch the thread didn't make stays, so its commits are safe.
+    staying = [current] if current != branch and ref_exists(source, current) else []
+    item["staying"] = [ref.removeprefix("refs/heads/") for ref in staying]
     item["oids"] = {}
     for ref in (branch, f"refs/threads/{slug}/{record['key']}"):
         if not ref_exists(source, ref):
             continue
         # What the branch holds is already reported for the branch.
-        known = [branch] if ref != branch and branch in item["refs"] else []
+        known = staying + ([branch] if ref != branch and branch in item["refs"] else [])
         local_only = git("rev-list", "--count", ref, "--not", "--remotes", *known, cwd=source).stdout.strip()
         item["refs"].append(ref)
         item["oids"][ref] = git("rev-parse", ref, cwd=source).stdout.strip()
         if local_only != "0":
-            what = record["branch"] if ref == branch else f"the archived copy of {record['branch']}"
+            what = made if ref == branch else f"the archived copy of {record['branch']}"
             item["blockers"].append(
                 f"{what} has {plural(local_only, 'commit')} only on this machine:"
                 " push or merge it, or delete without --refs"
@@ -968,7 +1046,8 @@ def cmd_delete(args):
             "root": str(root),
             "trash": str(tdir / ".trash" / f"{slug}-{stamp}"),
             "untouched": ["main clones", "remote branches", "provider history and memory"]
-            + ([] if args.refs else ["local branches and archive refs"]),
+            + ([] if args.refs else ["local branches and archive refs"])
+            + [f"{i['repo']} branch {b} (not made by this thread)" for i in items for b in i.get("staying", [])],
         }
         if args.dry_run:
             return plan
@@ -1179,6 +1258,7 @@ def parser():
     s.add_argument("repo")
     s.add_argument("--thread", help="slug (default: the thread containing cwd)")
     s.add_argument("--key", help="folder name (default: repo name)")
+    s.add_argument("--branch", help="name for its new branch (default: threads/<slug>/<key>)")
     s.add_argument("--base", help="ref to branch from (default: origin/HEAD, else HEAD)")
     s.add_argument("--request-id")
 
@@ -1221,7 +1301,7 @@ COMMANDS = {
 def main(argv=None):
     args = parser().parse_args(argv)
     as_json = args.json or not sys.stdout.isatty()
-    envelope = {"v": SCHEMA, "host": {"hostname": socket.gethostname()}}
+    envelope = {"v": ANSWER, "host": {"hostname": socket.gethostname()}}
     try:
         try:
             data = COMMANDS[args.command](args)

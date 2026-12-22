@@ -253,6 +253,40 @@ class ThreadTest(Base):
         self.err("conflict", "add", "nix-base", "--thread", "a", "--base", "main")
         self.ok("add", "nix-base", "--thread", "a", "--key", "nix-base-2", "--base", "main")
 
+    def test_add_with_branch(self):
+        self.ok("new", "--title", "A")
+        data = self.ok("add", "nix-base", "--thread", "a", "--branch", "feat/bid-timer")
+        self.assertEqual(data["branch"], "feat/bid-timer")
+        manifest = thread.load("a")
+        self.assertEqual((manifest["v"], manifest["checkouts"][0]["made"]), (2, "feat/bid-timer"))
+        again = self.ok("add", "nix-base", "--thread", "a")
+        self.assertEqual((again["created"], again["branch"]), (False, "feat/bid-timer"))
+        self.err("conflict", "add", "nix-base", "--thread", "a", "--branch", "feat/other")
+        shutil.rmtree(data["path"])
+        sh("git", "worktree", "prune", cwd=self.sources / "nix-base")
+        self.assertEqual(self.ok("add", "nix-base", "--thread", "a")["branch"], "feat/bid-timer")
+
+    def test_automatic_branches_stay_readable_by_older_versions(self):
+        self.ok("new", "--title", "A")
+        self.assertEqual(thread.load("a")["v"], 1)
+        self.ok("add", "nix-base", "--thread", "a")
+        self.assertEqual(thread.load("a")["v"], 1)
+        self.assertEqual(self.run_cli("show", "a")["v"], 1)
+
+    def test_add_never_takes_over_a_branch(self):
+        self.ok("new", "--title", "A")
+        sh("git", "branch", "taken", cwd=self.sources / "nix-base")
+        for name in ("main", "taken"):
+            self.err("conflict", "add", "nix-base", "--thread", "a", "--branch", name)
+        self.assertEqual(thread.load("a")["checkouts"], [])
+
+    def test_branch_names_match_git(self):
+        names = ("feat/x", "JIRA-12_fix.y", "a/b/c", "x@y", "é", "-x", "/x", "x/", "x//y", "x..y", ".x", "a/.x",
+                 "x.lock", "a.lock/b", "x.", "x y", "x~1", "x^", "x:y", "x?", "x*", "x[", "x\\y", "x@{1}", "x\n", "")
+        for name in names:
+            git = subprocess.run(["git", "check-ref-format", "--branch", name], capture_output=True).returncode == 0
+            self.assertEqual(bool(thread.BRANCH_RE.match(name)), git, repr(name))
+
     def test_show_reports_changes(self):
         self.ok("new", "--title", "A")
         path = Path(self.ok("add", "nix-base", "--thread", "a")["path"])
@@ -343,10 +377,34 @@ class ArchiveTest(ArchiveBase):
         result = self.err("blocked", "archive", "a")
         self.assertTrue(any("in use by" in b and f"({proc.pid})" in b for b in self.blockers(result, "nix-base")))
 
-    def test_other_branch_blocks(self):
-        sh("git", "switch", "-q", "-c", "side", cwd=self.nb)
-        result = self.err("blocked", "archive", "a")
-        self.assertIn("not on threads/a/nix-base: switch back to it", self.blockers(result, "nix-base"))
+    def test_follows_another_branch(self):
+        sh("git", "switch", "-q", "-c", "feat/side", cwd=self.nb)
+        self.commit(self.nb, "side")
+        self.assertEqual(self.ok("archive", "a")["checkouts"][0]["branch"], "feat/side")
+        record = thread.load("a")["checkouts"][0]
+        self.assertEqual(record["branch"], "feat/side")
+        self.assertNotIn("made", record)
+        self.ok("restore", "a")
+        self.assertEqual(self.git_out("branch", "--show-current", cwd=self.nb), "feat/side")
+        self.assertTrue((self.nb / "side").exists())
+
+    def test_left_behind_commits_warn(self):
+        self.commit(self.nb, "left")
+        sh("git", "switch", "-q", "-c", "feat/side", "main", cwd=self.nb)
+        warnings = self.ok("archive", "a", "--dry-run")["checkouts"][0]["warnings"]
+        self.assertTrue(any("threads/a/nix-base has 1 commit that feat/side doesn't" in w for w in warnings), warnings)
+
+    def test_detached_blocks(self):
+        sh("git", "switch", "-q", "--detach", cwd=self.nb)
+        self.blocked("not on a branch")
+
+    def test_restore_unfinished_archive_on_other_branches(self):
+        for path in (self.nb, self.ha):
+            sh("git", "switch", "-q", "-c", "feat/side", cwd=path)
+        self.interrupted(self.ha, lambda: None)
+        self.ok("restore", "a")
+        for path in (self.nb, self.ha):
+            self.assertEqual(self.git_out("branch", "--show-current", cwd=path), "feat/side")
 
     def test_unpushed_commits_only_warn(self):
         plan = self.ok("archive", "a", "--dry-run")
@@ -620,6 +678,35 @@ class DeleteTest(ArchiveBase):
         self.assertFalse(self.ref("refs/heads/threads/a/nix-base"))
         self.assertFalse(self.ref("refs/threads/a/nix-base"))
         self.assertTrue(self.ref("refs/remotes/origin/threads/a/nix-base"))
+
+    def delete_refs(self):
+        self.ok("archive", "a")
+        for name in ("nix-base", "herdr-app"):
+            source = self.sources / name
+            remote = self.home / f"{name}.git"
+            sh("git", "init", "-q", "--bare", str(remote), cwd=self.home)
+            sh("git", "remote", "add", "origin", str(remote), cwd=source)
+            sh("git", "push", "-q", "--all", "origin", cwd=source)
+        return self.ok("delete", "a", "--refs", "--yes")
+
+    def test_refs_keeps_branches_it_did_not_make(self):
+        sh("git", "switch", "-q", "-c", "someones-pr", cwd=self.nb)
+        data = self.delete_refs()
+        self.assertTrue(self.ref("refs/heads/someones-pr"))
+        self.assertFalse(self.ref("refs/heads/threads/a/nix-base"))
+        self.assertIn("nix-base branch someones-pr (not made by this thread)", data["untouched"])
+
+    def test_refs_deletes_a_renamed_branch(self):
+        for name in ("feat/first", "feat/second"):
+            sh("git", "branch", "-m", name, cwd=self.nb)
+        self.delete_refs()
+        self.assertFalse(self.ref("refs/heads/feat/second"))
+
+    def test_lookalike_of_a_deleted_branch_is_kept(self):
+        sh("git", "switch", "-q", "-c", "mine", cwd=self.nb)
+        sh("git", "branch", "-q", "-D", "threads/a/nix-base", cwd=self.nb)
+        self.delete_refs()
+        self.assertTrue(self.ref("refs/heads/mine"))
 
     def test_leftover_worktree_blocks(self):
         self.ok("archive", "a")

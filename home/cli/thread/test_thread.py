@@ -353,6 +353,22 @@ class ArchiveTest(ArchiveBase):
         warnings = next(c for c in plan["checkouts"] if c["key"] == "nix-base")["warnings"]
         self.assertEqual(warnings, ["1 commit only on this machine"])
 
+    def test_missing_summary_only_warns(self):
+        summary = self.threads / "a" / "SUMMARY.md"
+        summary.touch()
+        plan = self.ok("archive", "a", "--dry-run")
+        self.assertFalse(plan["blocked"])
+        self.assertIn("no SUMMARY.md", plan["warnings"][0])
+        self.assertIn("\n! no SUMMARY.md", thread.human("archive", plan))
+        self.assertEqual(self.ok("archive", "a")["state"], "archived")
+
+    def test_summary_kept(self):
+        summary = self.threads / "a" / "SUMMARY.md"
+        summary.write_text("done")
+        self.assertEqual(self.ok("archive", "a", "--dry-run")["warnings"], [])
+        self.ok("archive", "a")
+        self.assertEqual(summary.read_text(), "done")
+
     def test_archive_twice(self):
         self.ok("archive", "a")
         self.assertFalse(self.ok("archive", "a")["archived"])

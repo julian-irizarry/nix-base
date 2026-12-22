@@ -84,7 +84,16 @@ Ask before creating one the user didn't ask for. A small change in one repo does
 
 ## Finish one
 
-Only when the user asks:
+Only when the user asks. First write `SUMMARY.md` in the thread's folder, or update it if the thread was archived before. Keep it to about a page, for someone who wasn't there:
+
+- What the task was and how it ended: done, partly done or dropped, and why.
+- What changed in each repo: branches, commits or PRs, and whether they were merged. Check with git, don't go from memory.
+- Decisions worth remembering, with what was tried and rejected.
+- What's left undone.
+
+Copy anything worth keeping that only exists in a worktree, such as notes or test results, into `docs/`. Leave out secrets and what's in ignored files like `.env`.
+
+Then:
 
 - `thread archive <slug> --dry-run`, then without it. It removes the worktrees and keeps the folder and branches. Run it from outside the worktrees, or your own shell is in the way.
 - Git-ignored files (`.env`, local databases, build output) go with the worktrees. The dry run lists them as warnings: tell the user first.
@@ -773,6 +782,13 @@ def inspect_for_archive(root, record, resuming):
     return item
 
 
+def missing_summary(root):
+    path = root / "SUMMARY.md"
+    if path.is_file() and path.stat().st_size:
+        return []
+    return ["no SUMMARY.md: write what this thread did and decided, for the record"]
+
+
 def cmd_archive(args):
     slug = args.slug or resolve_path(Path.cwd())
     if not slug:
@@ -785,7 +801,7 @@ def cmd_archive(args):
         resuming = manifest["state"] == "archiving"
         items = [inspect_for_archive(root, c, resuming) for c in manifest["checkouts"]]
         items += unrecorded(root, manifest, worktrees_only=True)
-        plan = plan_result(slug, manifest["state"], items)
+        plan = {**plan_result(slug, manifest["state"], items), "warnings": missing_summary(root)}
         if args.dry_run:
             return plan
         if plan["blocked"]:
@@ -1069,7 +1085,9 @@ def human_plan(data):
         if c.get("drift"):
             d = c["drift"]
             lines.append(f"  ! branch moved since archive: {d['ahead']} new, {d['behind']} dropped")
-    return "\n".join(lines) or "no worktrees"
+    lines = lines or ["no worktrees"]
+    lines += [f"! {w}" for w in data.get("warnings", [])]
+    return "\n".join(lines)
 
 
 def human(command, data):

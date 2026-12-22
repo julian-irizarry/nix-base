@@ -706,6 +706,12 @@ export class SpaceList {
       return rows.map(draw);
     }
     const machineNames = [null, ...remote];
+    // The only computer needs no heading, except to warn that its threads may be out of date.
+    const solo =
+      !collapsed &&
+      !remote.length &&
+      !(this.threads.errors[""] && this.threads.lists[""]);
+    if (solo) this.folded.delete(null);
     const inOrder = machineNames.flatMap((m) => [
       ...(threads.get(m)?.groups ?? []).flatMap((g) =>
         g.slots.flatMap((s) => s.spaces),
@@ -739,7 +745,7 @@ export class SpaceList {
       const hid = `machine-${m ?? "local"}`,
         start = nav.items.length;
       nav.group = hid;
-      if (!collapsed)
+      if (!collapsed && !solo)
         nav.add({
           id: hid,
           isOpen: !folded,
@@ -1083,7 +1089,7 @@ export class SpaceList {
         div()
           .flex_none()
           .w_full()
-          .pl(only ? 0 : NEST)
+          .pl(only || solo ? 0 : NEST)
           .child(el);
       const ids = own.map((g) => g.thread.slug);
       const common = {
@@ -1128,7 +1134,7 @@ export class SpaceList {
               if (collapsed) return this.threads.mark(t, m, g, connected, live);
               const { el, active } = this.threads.row(t, m, g, {
                 ...common,
-                width: width - 16 - NEST,
+                width: width - 16 - (solo ? 0 : NEST),
               });
               return { el: nest(el), active, group: nav.group };
             });
@@ -1151,7 +1157,7 @@ export class SpaceList {
           {
             ...common,
             branch: (s) => gitOf(s)?.branch,
-            width: width - 16 - (only ? 0 : NEST),
+            width: width - 16 - (only || solo ? 0 : NEST),
           },
         );
         list.push({ el: nest(el), active, group: nav.group });
@@ -1179,17 +1185,20 @@ export class SpaceList {
         this.focusView.push(...list.slice(from).map((r) => r.el));
         focusNav = [...nav.items];
       } // a copy: the next machines add theirs to nav.items
+      const heads = solo ? [] : [nav.ring(t, hid, cell(head))];
       list.forEach((r, i) => {
-        if (r.group) childAt.set(r.group, before + 1 + guidance.length + i);
+        if (r.group)
+          childAt.set(r.group, before + heads.length + guidance.length + i);
       });
       childAt.set(hid, before);
       const items = [
-        nav.ring(t, hid, cell(head)),
+        ...heads,
         ...guidance,
         ...(folded ? [] : list.map((r) => r.el)),
       ];
       const first = folded ? -1 : list.findIndex((r) => r.active);
-      if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
+      if (first >= 0)
+        this.activeAt = before + heads.length + guidance.length + first;
       before += items.length;
       return items;
     });

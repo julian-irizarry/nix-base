@@ -138,7 +138,8 @@ export class Nav {
     else if (k === "k" || k === "up") this.move(-1);
     else if (k === "h" || k === "left") {
       if (item?.isOpen && item.close) item.close(cx);
-      else if (item?.parent) this.cursor = item.parent;
+      else if (this.items.some((i) => i.id === item?.parent))
+        this.cursor = item.parent;
     } else if (k === "l" || k === "right") {
       if (item?.isOpen) this.move(1);
       else item?.open?.(cx);

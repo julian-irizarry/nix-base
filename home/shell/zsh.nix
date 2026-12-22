@@ -8,6 +8,7 @@
 
 let
   switchCommand = import ./nh-switch.nix { inherit config osConfig; };
+  nixDaemonProfile = "/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh";
 
   zshCustomPrefix = "oh-my-zsh";
   # Stage a third-party plugin's source into $ZSH_CUSTOM/plugins/<plugin>/ so
@@ -49,6 +50,14 @@ in
     enableCompletion = true;
     autosuggestion.enable = true;
     syntaxHighlighting.enable = false;
+
+    # The Nix installer sources nix-daemon.sh from /etc/zshrc, so only
+    # interactive shells get the Nix PATH. The Herdr app reads PATH from
+    # `zsh -lc`, which skips /etc/zshrc. .zprofile runs after path_helper in
+    # /etc/zprofile, so the Nix folders stay first.
+    profileExtra = ''
+      [ -e ${nixDaemonProfile} ] && . ${nixDaemonProfile}
+    '';
 
     oh-my-zsh = {
       enable = true;

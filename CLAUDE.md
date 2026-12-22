@@ -199,7 +199,10 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   its panes). Shared aliases and env vars go in `home/shell/common.nix`
   (`home.shellAliases` / `home.sessionVariables`), not in one shell's module.
   nixpkgs fish reads its own `etc/fish`, not `/etc/fish`, so `fish.nix` sources
-  Determinate's `nix-daemon.fish` itself. oh-my-posh's fish streaming runs
+  Determinate's `nix-daemon.fish` itself. The installer wires zsh only through
+  `/etc/zshrc`, which `zsh -lc` skips, so `zsh.nix` sources `nix-daemon.sh`
+  from `.zprofile`; the Herdr app reads its PATH from `zsh -lc` and can't run
+  `thread` without it. oh-my-posh's fish streaming runs
   `/bin/kill` and `rm` every prompt (~60 ms on darwin); it's kept because it
   cuts big-repo prompts from seconds to ~230 ms.
 - **`initContent` ordering matters.** `home/shell/zsh.nix` uses `lib.mkMerge`

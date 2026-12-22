@@ -700,7 +700,7 @@ export class SpaceList {
         .text_size(12)
         .text_color(t.dim)
         .child(collapsed ? "…" : "Loading…");
-    if (!remote.length && !threads.get(null).groups.length) {
+    if (collapsed && !remote.length && !threads.get(null).groups.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex((r) => r.w.active);
       return rows.map(draw);
@@ -1018,7 +1018,7 @@ export class SpaceList {
         .when(!collapsed, (el) =>
           el
             .child(svg("mods/workspace-chrome/plus.svg").size(12))
-            .child("New thread there"),
+            .child(m ? "New thread there" : "New thread"),
         );
       if (!collapsed && rebuilt) {
         before += 1;
@@ -1132,8 +1132,14 @@ export class SpaceList {
               });
               return { el: nest(el), active, group: nav.group };
             });
-      const other = own.length && !collapsed && (only || !folded),
-        from = list.length;
+      const waiting = !own.length && !mine.length && loading(m);
+      const other =
+        !collapsed &&
+        (only || !folded) &&
+        (own.length || mine.length || (connected && !waiting));
+      if (other && !own.length && connected)
+        list.push({ el: nest(div().pl(8).child(empty)) });
+      const from = list.length;
       if (other) {
         nav.group = `others-${m ?? ""}`;
         const { el, active } = this.threads.scratch(

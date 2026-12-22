@@ -205,6 +205,7 @@ the macOS `cmd` keys (quit, hide, copy, paste) in `keys.macos.json`:
 | `ctrl+shift+n`, `ctrl+shift+a` | New thread, add a worktree to this one            |
 | `ctrl+alt+n`                   | New space outside threads                         |
 | `ctrl+h/j/k/l`                 | Move between panes, Neovim splits and the sidebar |
+| `a` in the sidebar             | Add a worktree to the thread, or a space          |
 | `ctrl+shift+f`                 | Zoom a pane; in the sidebar, show only one thread |
 | `ctrl+shift+s`                 | Fold the sidebar                                  |
 | `ctrl+shift+o`, `ctrl+shift+i` | Back and forward through spaces                   |

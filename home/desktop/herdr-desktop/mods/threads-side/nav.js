@@ -16,7 +16,7 @@ export class Nav {
   constructor(cx, threads) {
     this.threads = threads;
     this.handle = cx.focus_handle();
-    this.items = []; // { id, group, parent, key, active, isOpen, open, close, go }
+    this.items = []; // { id, group, parent, key, active, isOpen, open, close, go, add }
     this.cursor = null;
     this.took = 0;
     if (!checking()) globalThis[HERE] = this;
@@ -143,6 +143,12 @@ export class Nav {
     } else if (k === "l" || k === "right") {
       if (item?.isOpen) this.move(1);
       else item?.open?.(cx);
+    } else if (k === "a") {
+      // a worktree in the cursor's thread, or a space in its Spaces
+      const add =
+        item?.add ?? this.items.find((i) => i.id === item?.parent)?.add;
+      if (!add) return;
+      add(cx);
     } else if (k === "space") (item?.isOpen ? item.close : item?.open)?.(cx);
     else if (k === "enter") {
       item?.go?.(cx);

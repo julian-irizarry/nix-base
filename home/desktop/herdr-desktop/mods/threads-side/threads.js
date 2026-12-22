@@ -595,6 +595,10 @@ export class ThreadStore {
             },
           }),
       close: fill ? null : () => this.expand(null),
+      add:
+        connected && !note
+          ? () => addWorktree({ machine, slug: g.thread.slug })
+          : null,
     });
     const wire = (el, handle) =>
       this.drags(t, el, handle, {
@@ -979,6 +983,7 @@ export class ThreadStore {
       close: fold,
       go: fold,
       stays: true,
+      add: (cx) => newScratch(machine, cx),
     });
     const add = h_flex()
       .id(`others-add-${name}`)

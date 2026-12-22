@@ -995,34 +995,30 @@ export class ThreadStore {
         newScratch(machine, cx);
       })
       .child(icon("plus", 12));
-    const head = nav.ring(
-      t,
-      id,
-      h_flex()
-        .id(id)
-        .h(30)
-        .pl(12)
-        .pr(9)
-        .gap(7)
-        .flex_none()
-        .items_center()
-        .rounded(8)
-        .text_size(12)
-        .text_color(t.dim)
-        .cursor_pointer()
-        .tooltip("Spaces that belong to no thread")
-        .on_click((_e, cx) => {
-          fold();
-          cx.notify();
-        })
-        .child(div().flex_1().font_medium().child("Spaces"))
-        .when(folded, (el) =>
-          el
-            .children(most(agents, 4).map((a) => little(a, t)))
-            .child(div().child(String(mine.length))),
-        )
-        .child(add),
-    );
+    const head = h_flex()
+      .id(id)
+      .h(30)
+      .pl(12)
+      .pr(9)
+      .gap(7)
+      .flex_none()
+      .items_center()
+      .rounded(8)
+      .text_size(12)
+      .text_color(t.dim)
+      .cursor_pointer()
+      .tooltip("Spaces that belong to no thread")
+      .on_click((_e, cx) => {
+        fold();
+        cx.notify();
+      })
+      .child(div().flex_1().font_medium().child("Spaces"))
+      .when(folded, (el) =>
+        el
+          .children(most(agents, 4).map((a) => little(a, t)))
+          .child(div().child(String(mine.length))),
+      )
+      .child(add);
     const ids = mine.map((s) => s.id),
       drop = (from, over) =>
         run("space.move", {
@@ -1125,13 +1121,17 @@ export class ThreadStore {
       );
     return {
       active: mine.some((s) => s.active),
-      el:
+      el: nav.ring(
+        t,
+        id,
         look === "dashed"
           ? box
               .border(1)
               .border_dashed()
               .border_color(GREY + "66")
           : box.bg(cardColor(GREY, 0.06)),
+        GREY,
+      ),
     };
   }
 }

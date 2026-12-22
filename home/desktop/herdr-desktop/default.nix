@@ -51,6 +51,15 @@ lib.mkIf
       ${app "programs.json"}.source = ./programs.json;
       ${app "my-icons"}.source = ./my-icons;
     }
+    // {
+      # herdr-core starts $SHELL otherwise, and the login shell is zsh.
+      ".config/herdr-core/config.toml".source = (pkgs.formats.toml { }).generate "herdr-core.toml" {
+        shell = [
+          "${config.programs.fish.package}/bin/fish"
+          "--login"
+        ];
+      };
+    }
     // lib.listToAttrs (
       map (name: lib.nameValuePair (app "mods/${name}") { source = ./mods + "/${name}"; }) mods
     );

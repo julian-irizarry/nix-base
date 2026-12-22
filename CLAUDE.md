@@ -193,8 +193,9 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   `sudo chsh` but was removed — it prompted for a password on every switch and
   broke non-interactive activations.
 - **fish is the interactive shell; zsh stays the login shell.** kitty, wezterm,
-  and herdr (`default_shell`, an `@defaultShell@` line in its template) start
-  `programs.fish.package`. zsh keeps its full config for SSH, scripts, and
+  herdr (`default_shell`, an `@defaultShell@` line in its template) and the Herdr
+  app (`shell` in `~/.config/herdr-core/config.toml`, read for each new terminal)
+  start `programs.fish.package`. zsh keeps its full config for SSH, scripts, and
   Claude Code (`CLAUDE_CODE_SHELL` pins it, since herdr sets `SHELL` to fish in
   its panes). Shared aliases and env vars go in `home/shell/common.nix`
   (`home.shellAliases` / `home.sessionVariables`), not in one shell's module.

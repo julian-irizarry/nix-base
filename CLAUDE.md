@@ -290,7 +290,9 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   check). `threads-tabs/ssh.js` repeats part of `threads-side/model.js`, since
   mods can't import each other. The window is see-through because the layout's
   theme `background` has no alpha: use `surface` where a mod needs that color
-  solid. After changing `my-icons/colors.json` or `src/`, run `make.py`.
+  solid. After changing `my-icons/colors.json` or `src/`, run `make.py`. On macOS the app is
+  patched to leave out the window blur, so it builds from source there, and
+  `traffic_lights` puts the window buttons outside the window.
 - **wezterm hands tab/pane/workspace keys to herdr; kitty keeps its own.**
   `home/terminal/wezterm/keymaps.lua` maps them to `DisableDefaultAssignment`
   so they reach herdr, and `wezterm.nix` sets `enable_kitty_keyboard` (needed

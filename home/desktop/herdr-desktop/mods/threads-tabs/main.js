@@ -22,6 +22,7 @@ import {
   DEFAULT_SIDEBAR_WIDTH,
   expanded,
   findNode,
+  hasLights,
   railWidth,
   sidebarMode,
   sidebarWidthKey,
@@ -277,10 +278,7 @@ export default class Tabs extends View {
       });
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding =
-      w?.platform === "macos" &&
-      w.titlebar === "none" &&
-      !w.fullscreen &&
-      root?.traffic_lights
+      hasLights() && w.titlebar === "none" && root?.traffic_lights
         ? Math.max(
             0,
             (root.traffic_lights[0] + 64) / settings().zoom -

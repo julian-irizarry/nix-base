@@ -8,6 +8,18 @@
 let
   mods = lib.attrNames (builtins.readDir ./mods);
   app = path: ".config/herdr-app/${path}";
+
+  # Herdr only knows a blurred or a solid window, and macOS does blur it. Clear matches WezTerm.
+  herdr-desktop =
+    if pkgs.stdenv.hostPlatform.isDarwin then
+      pkgs.herdr-desktop.overrideAttrs (old: {
+        postPatch = old.postPatch + ''
+          substituteInPlace src/window/titlebar.rs \
+            --replace-fail 'WindowBackgroundAppearance::Blurred' 'WindowBackgroundAppearance::Transparent'
+        '';
+      })
+    else
+      pkgs.herdr-desktop;
 in
 # Herdr desktop app. Separate from the herdr CLI in home/cli/herdr: it drives
 # herdr-core (pulled in by the package) and reads its own settings, keys.json
@@ -21,7 +33,7 @@ lib.mkIf
     && lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.herdr-desktop
   )
   {
-    home.packages = [ pkgs.herdr-desktop ];
+    home.packages = [ herdr-desktop ];
 
     # The Threads layout. Everything else in the folder (settings.json, shared.json) is Herdr's to write.
     home.file = {

@@ -588,7 +588,7 @@
   "background": "chrome",
   "terminal_padding": [6, 4],
   "titlebar": "none",
-  "traffic_lights": [12, 16],
+  "traffic_lights": [-100, 16],
   "preview": "mods/sheet-tabs/preview.svg",
   "title": "Threads",
   "window_blur": true,

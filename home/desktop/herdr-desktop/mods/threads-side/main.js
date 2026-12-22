@@ -27,6 +27,7 @@ import {
   findNode,
   sidebarMode,
   rememberWidth,
+  hasLights,
   toggleSidebar,
 } from "./sidebar.js";
 
@@ -162,18 +163,18 @@ export default class SheetSide extends View {
       label,
       toggleSidebar,
     );
-    const hasLights = mac && !window()?.fullscreen;
+    const lights = hasLights();
     if (narrow) {
       // The bottom expand button stays clear of the native title bar at any zoom.
       const rail = h_flex().size_full().justify_center();
-      return hasLights && window()?.titlebar === "none"
+      return lights && window()?.titlebar === "none"
         ? rail
         : rail.pt(11).items_center().child(toggle);
     }
 
     // The window buttons take this row's left side, so the search field sits under them.
     // pt(11): the row's middle meets the tab labels' (46 - 35/2), one line across the top.
-    if (hasLights)
+    if (lights)
       return h_flex()
         .size_full()
         .pt(11)
@@ -269,7 +270,7 @@ export default class SheetSide extends View {
   }
 
   spaceList(t, narrow, mac, width) {
-    const searchRow = mac && !narrow && !window()?.fullscreen;
+    const searchRow = !narrow && hasLights();
     const allSpaces = spaces();
     const spaceRows = this.spaces.rows(t, narrow, allSpaces, width);
     const active = allSpaces.find((s) => s.active)?.id;

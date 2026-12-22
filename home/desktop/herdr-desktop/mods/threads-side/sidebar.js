@@ -3,7 +3,12 @@ import { layout, layoutOptions, run, setShared, shared, window } from "herdr";
 export const SIDEBAR = { id: "sidebar" };
 export const DEFAULT_SIDEBAR_WIDTH = 268;
 export const expanded = (width) => typeof width === "number" && width >= 160;
-export const railWidth = () => (window()?.platform === "macos" ? 76 : 44);
+// macOS's window buttons, unless the layout puts them outside the window.
+export const hasLights = () =>
+  window()?.platform === "macos" &&
+  !window().fullscreen &&
+  (layout()?.traffic_lights?.[0] ?? 0) >= 0;
+export const railWidth = () => (hasLights() ? 76 : 44);
 export const sidebarMode = () =>
   layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
 export const sidebarWidthKey = (name = shared("layout")) =>

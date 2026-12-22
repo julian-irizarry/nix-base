@@ -287,7 +287,9 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   `home/desktop/herdr-desktop/` holds its mods, layout, keys, program icons and
   licenses; `settings.json` and `shared.json` stay Herdr's to write.
   `keys.json` replaces Herdr's whole keymap, so on macOS `default.nix` merges
-  `keys.macos.json` (Cmd+Q, Cmd+C, ...) over it. Herdr reloads a mod when its link changes, so a switch is enough, but it doesn't
+  `keys.macos.json` (Cmd+Q, Cmd+C, ...) over it. Herdr's Keys screen lists every
+  binding and its palette reads only `global`, so give a key one meaning there and
+  use `layout:threads` only for keys other layouts need. Herdr reloads a mod when its link changes, so a switch is enough, but it doesn't
   see edits behind a link: to iterate, replace the link in
   `~/.config/herdr-app/mods/` with a writable copy. `herdr-app check <mod>`
   loads one, and `node --test` runs the pure parts (also the `herdr-mods`

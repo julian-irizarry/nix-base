@@ -201,6 +201,7 @@ the macOS `cmd` keys (quit, hide, copy, paste) in `keys.macos.json`:
 | Keys                           | What they do                                      |
 | ------------------------------ | ------------------------------------------------- |
 | `ctrl+shift+g`                 | Find any thread, space, tab or agent              |
+| `ctrl+f`, `ctrl+g` in there    | List only threads, or everything                  |
 | `ctrl+shift+n`, `ctrl+shift+a` | New thread, add a worktree to this one            |
 | `ctrl+alt+n`                   | New space outside threads                         |
 | `ctrl+h/j/k/l`                 | Move between panes, Neovim splits and the sidebar |

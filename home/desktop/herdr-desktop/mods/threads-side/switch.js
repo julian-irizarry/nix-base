@@ -255,9 +255,9 @@ export class Switcher {
     };
   }
 
-  flip(cx) {
-    if (this.create) return;
-    this.mode = this.mode === "all" ? "threads" : "all";
+  show(mode, cx) {
+    if (this.create || this.mode === mode) return;
+    this.mode = mode;
     localStorage.setItem(MODE, this.mode);
     this.at = this.confirm = this.error = null;
     this.field();
@@ -279,8 +279,9 @@ export class Switcher {
     }
   }
 
-  // ctrl-h/j/k/l, which the layout binds
+  // Keys bound in keys.json: ctrl-h/j/k/l to move, ctrl-f/g to pick a list. Herdr keeps Tab for itself.
   command(name, cx) {
+    if (name.startsWith("show-")) return this.show(name.slice(5), cx);
     const by = {
       "go-left": [-1, 0],
       "go-right": [1, 0],
@@ -731,7 +732,6 @@ export class Switcher {
         const k = e.key,
           free = !this.query;
         if (k === "down" || k === "up") this.move(0, k === "down" ? 1 : -1);
-        else if (k === "tab") this.flip(cx);
         else if (free && (k === "left" || k === "right"))
           this.move(k === "right" ? 1 : -1, 0);
         else return;
@@ -785,15 +785,15 @@ export class Switcher {
                           .cursor_pointer()
                           .text_color(this.mode === id ? t.foreground : t.dim)
                           .when(this.mode === id, (x) => x.bg(t.selected))
-                          .on_click((_e, cx) => {
-                            if (this.mode !== id) this.flip(cx);
-                          })
+                          .on_click((_e, cx) => this.show(id, cx))
                           .child(name),
                       ),
                     ),
                 )
                 .child(
-                  key("Tab", "to switch").text_size(12.5).text_color(t.dim),
+                  key("Ctrl F G", "to switch")
+                    .text_size(12.5)
+                    .text_color(t.dim),
                 ),
             ),
           ),

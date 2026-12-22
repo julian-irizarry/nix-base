@@ -131,5 +131,9 @@
     "ctrl-l": "threads-side.go-right",
     "ctrl-shift-f": "threads-side.zoom",
     "ctrl-shift-z": "threads-side.zoom"
+  },
+  "mod:threads-side": {
+    "ctrl-f": "threads-side.show-threads",
+    "ctrl-g": "threads-side.show-all"
   }
 }

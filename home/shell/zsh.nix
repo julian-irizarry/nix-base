@@ -105,6 +105,7 @@ in
         # Shift+Enter (paired with kitty's send_text all \x1b[13;2u) accepts
         # the zsh-autosuggestions ghost text without executing.
         bindkey '^[[13;2u' autosuggest-accept
+        bindkey '^[[27;2;13~' autosuggest-accept # what the Herdr desktop app sends
 
         ag() { print -z "$(fc -ln -2 -2)"; }
 

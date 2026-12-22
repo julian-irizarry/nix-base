@@ -298,7 +298,9 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   `~/.config/herdr-app/mods/` with a writable copy. `herdr-app check <mod>`
   loads one, and `node --test` runs the pure parts (also the `herdr-mods`
   check). `threads-tabs/ssh.js` repeats part of `threads-side/model.js`, since
-  mods can't import each other. The window is see-through because the layout's
+  mods can't import each other. Herdr's `copy_on_select` copies a mouse
+  selection without a sign. `threads-tabs/copied.js` then clears the selection
+  and posts "Copied to clipboard", as the herdr TUI does. The window is see-through because the layout's
   theme `background` has no alpha: use `surface` where a mod needs that color
   solid. After changing `my-icons/colors.json` or `src/`, run `make.py`. On macOS the app is
   patched to leave out the window blur, so it builds from source there, and

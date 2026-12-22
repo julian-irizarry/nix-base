@@ -15,6 +15,7 @@ import {
   settings,
   layoutOptions,
 } from "herdr";
+import { CopyNotice } from "./copied.js";
 import { place } from "./names.js";
 import { Hosts } from "./ssh.js";
 import {
@@ -145,6 +146,8 @@ export default class Tabs extends View {
   init(_props, cx) {
     this.pressed = null;
     this.hosts = new Hosts();
+    // The tab bar is drawn once per window: it watches terminal copies too.
+    this.copied = new CopyNotice();
     if (!checking()) cx.timer.every(2000, (cx) => this.askHosts(cx));
     this.scroll = ScrollHandle.new();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
@@ -542,6 +545,8 @@ export default class Tabs extends View {
       .on_mouse_up("left", () => {
         this.pressed = null;
       })
+      .on_mouse_down_out((e) => this.copied.press(e))
+      .on_window_mouse_up("left", (_e, cx) => this.copied.release(cx))
       .on_scroll_wheel((e) => this.wheel(e))
       .when(Boolean(sidebar?.hidden), (el) =>
         el.child(

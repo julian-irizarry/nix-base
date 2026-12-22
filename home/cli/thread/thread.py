@@ -13,6 +13,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -23,6 +24,12 @@ VERSION = "0.1.0"
 SCHEMA = 1
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 LOCK_TIMEOUT = 5.0
+STATES = ("active", "archiving", "archived")
+# Set inside git hooks and aliases, they would point every git call here at another repo.
+GIT_OVERRIDES = (
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX",
+)
 
 AGENTS_TEMPLATE = """# {title}
 
@@ -55,13 +62,13 @@ description: Start and run a thread, a folder for one task that holds git worktr
 
 # Threads
 
-A thread is one task. Its folder, `~/sources/threads/<slug>/`, holds one git worktree per repo, each on its own branch, so the main clones stay untouched. The `thread` command manages it; `thread <command> --help` has every option. Run by you it prints JSON: the answer is in `data`, and a failure has `error.message`.
+A thread is one task. Its folder, `~/sources/threads/<slug>/`, holds one git worktree per repo, each on its own branch, so the main clones stay untouched. The `thread` command manages it; `thread <command> --help` has every option. Pass `--json`: the answer is in `data`, and a failure has `error.message`.
 
 ## Start one
 
-1. `thread list`: if one already covers the task, continue that one.
+1. `thread list --include-archived`: if one already covers the task, continue that one, and `thread restore` it first if it's archived.
 2. `thread new --title "Short name of the task"`. `data.root` is its folder.
-3. For each repo the task needs now: `thread add <repo> --thread <slug>`. `thread repos` lists the names. Add others later, when they turn out to be needed.
+3. For each repo the task needs now: `thread add <repo> --thread <slug>`. `thread repos` lists the names. If a repo's name can't be a folder name, add `--key <name>`. Add others later, when they turn out to be needed.
 4. Write the goal, and what done looks like, under `## Goal` in the thread's `AGENTS.md`.
 5. If `herdr-app status` works, show it: `herdr-app do space.new --name "<title>" --folder <root> --focus false`.
 6. Tell the user the thread's name and folder.
@@ -79,7 +86,10 @@ Ask before creating one the user didn't ask for. A small change in one repo does
 
 Only when the user asks:
 
-- `thread archive <slug> --dry-run`, then without it. It removes the worktrees and keeps the folder and branches. It refuses while work is uncommitted: tell the user what is in the way, don't discard it.
+- `thread archive <slug> --dry-run`, then without it. It removes the worktrees and keeps the folder and branches. Run it from outside the worktrees, or your own shell is in the way.
+- Git-ignored files (`.env`, local databases, build output) go with the worktrees. The dry run lists them as warnings: tell the user first.
+- If it's blocked, tell the user what is in the way and stop. Never delete, ignore, stash or move files, or close programs, to clear a blocker.
+- If it stopped partway, the thread shows as `archiving`: run it again, or `thread restore <slug>` to go back.
 - `thread restore <slug>` brings the worktrees back.
 - `thread delete` is for the user to decide. Never pass `--yes` or `--refs` on your own.
 
@@ -117,13 +127,13 @@ def home():
 
 
 def threads_dir():
-    return Path(os.environ.get("THREAD_DIR", home() / "sources" / "threads"))
+    return Path(os.environ.get("THREAD_DIR", home() / "sources" / "threads")).absolute()
 
 
 def source_roots():
     raw = os.environ.get("THREAD_SOURCE_ROOTS")
     roots = raw.split(":") if raw else [str(home() / "sources")]
-    return [Path(r) for r in roots if r]
+    return [Path(r).absolute() for r in roots if r]
 
 
 def state_dir():
@@ -132,7 +142,10 @@ def state_dir():
 
 
 def git(*args, cwd=None, check=True):
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    env = {k: v for k, v in os.environ.items() if k not in GIT_OVERRIDES}
+    proc = subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, errors="surrogateescape", env=env
+    )
     if check and proc.returncode != 0:
         raise ThreadError(
             "git_failed",
@@ -144,7 +157,6 @@ def git(*args, cwd=None, check=True):
 
 @contextlib.contextmanager
 def locked(path):
-    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a+") as fh:
         deadline = time.monotonic() + LOCK_TIMEOUT
         while True:
@@ -162,7 +174,6 @@ def locked(path):
 
 
 def thread_lock(slug):
-    # Check first: locking a missing thread would create its folder.
     load(slug)
     return locked(root_of(slug) / ".thread" / "lock")
 
@@ -170,21 +181,25 @@ def thread_lock(slug):
 def read_generation():
     try:
         return int((state_dir() / "generation").read_text().strip() or 0)
-    except FileNotFoundError:
+    except (OSError, ValueError):
         return 0
 
 
 def bump_generation():
-    with locked(state_dir() / "generation.lock"):
-        gen = read_generation() + 1
-        write_atomic(state_dir() / "generation", f"{gen}\n")
-    return gen
+    # Only a refresh signal, and the work is already done: never fail because of it.
+    with contextlib.suppress(OSError, ThreadError):
+        state_dir().mkdir(parents=True, exist_ok=True)
+        with locked(state_dir() / "generation.lock"):
+            write_atomic(state_dir() / "generation", f"{read_generation() + 1}\n")
 
 
 def write_atomic(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(text)
+    with open(tmp, "w") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, path)
 
 
@@ -217,7 +232,35 @@ def load(slug):
     path = manifest_path(root_of(slug))
     if not path.is_file():
         raise ThreadError("not_found", f"no thread {slug!r} in {threads_dir()}")
-    return json.loads(path.read_text())
+    return read_manifest(path, slug)
+
+
+def read_manifest(path, slug):
+    def bad(why):
+        return ThreadError("unreadable", f"{path}: {why}")
+
+    try:
+        manifest = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise bad(exc)
+    if not isinstance(manifest, dict):
+        raise bad("not a thread manifest")
+    if not isinstance(manifest.get("v"), int) or manifest["v"] > SCHEMA:
+        raise bad(f"version {manifest.get('v')!r} needs a newer thread command")
+    if manifest.get("slug") != slug:
+        raise bad(f"is for {manifest.get('slug')!r}, not {slug!r}")
+    if manifest.get("state") not in STATES:
+        raise bad(f"unknown state {manifest.get('state')!r}")
+    for field in ("id", "title", "created_at", "updated_at"):
+        if not isinstance(manifest.get(field), str):
+            raise bad(f"no {field}")
+    if not isinstance(manifest.get("checkouts"), list):
+        raise bad("no checkouts")
+    for c in manifest["checkouts"]:
+        ok = isinstance(c, dict) and all(isinstance(c.get(k), str) for k in ("key", "repo", "branch"))
+        if not ok or not NAME_RE.match(c["key"]) or c["branch"] != f"threads/{slug}/{c['key']}":
+            raise bad("a worktree entry is damaged")
+    return manifest
 
 
 def save(manifest):
@@ -380,9 +423,9 @@ def cmd_list(args):
         if child.name.startswith(".") or not path.is_file():
             continue
         try:
-            manifest = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError) as exc:
-            rows.append({"slug": child.name, "state": "unreadable", "error": str(exc)})
+            manifest = read_manifest(path, child.name)
+        except ThreadError as exc:
+            rows.append({"slug": child.name, "state": "unreadable", "error": exc.message})
             continue
         if manifest["state"] == "archived" and not args.include_archived:
             continue
@@ -418,13 +461,14 @@ def cmd_repos(args):
 
 
 def cmd_new(args):
-    slug = args.slug or slugify(args.title)
+    title = " ".join(args.title.split())  # a newline could add headings to AGENTS.md
+    slug = args.slug or slugify(title)
     check_name("slug", slug)
     root = root_of(slug)
+    threads_dir().mkdir(parents=True, exist_ok=True)
     with locked(threads_dir() / ".lock"):
         if root.exists():
-            path = manifest_path(root)
-            existing = json.loads(path.read_text()) if path.is_file() else None
+            existing = load(slug) if manifest_path(root).is_file() else None
             if existing and args.request_id and existing.get("request_id") == args.request_id:
                 return {"slug": slug, "root": str(root), "created": False, "matched_request": True}
             raise ThreadError(
@@ -432,24 +476,30 @@ def cmd_new(args):
                 f"{root} already exists",
                 {"slug": slug, "root": str(root), "is_thread": existing is not None},
             )
-        (root / ".thread").mkdir(parents=True)
-        (root / "docs").mkdir()
-        (root / "AGENTS.md").write_text(AGENTS_TEMPLATE.format(title=args.title, slug=slug))
-        (root / "CLAUDE.md").write_text("@AGENTS.md\n")
-        (root / "HANDOFF.md").write_text(HANDOFF_TEMPLATE.format(title=args.title))
+        # Built aside and renamed, so a crash can't leave half a thread holding the name.
+        part = threads_dir() / f".new-{slug}-{secrets.token_hex(4)}"
         stamp = now()
-        save({
-            "v": SCHEMA,
-            "id": f"th_{secrets.token_hex(6)}",
-            "slug": slug,
-            "title": args.title,
-            "state": "active",
-            "created_at": stamp,
-            "updated_at": stamp,
-            "request_id": args.request_id,
-            "checkouts": [],
-            "journal": None,
-        })
+        try:
+            (part / "docs").mkdir(parents=True)
+            (part / "AGENTS.md").write_text(AGENTS_TEMPLATE.format(title=title, slug=slug))
+            (part / "CLAUDE.md").write_text("@AGENTS.md\n")
+            (part / "HANDOFF.md").write_text(HANDOFF_TEMPLATE.format(title=title))
+            write_atomic(manifest_path(part), json.dumps({
+                "v": SCHEMA,
+                "id": f"th_{secrets.token_hex(6)}",
+                "slug": slug,
+                "title": title,
+                "state": "active",
+                "created_at": stamp,
+                "updated_at": stamp,
+                "request_id": args.request_id,
+                "checkouts": [],
+                "journal": None,
+            }, indent=2) + "\n")
+            os.rename(part, root)
+        except BaseException:
+            shutil.rmtree(part, ignore_errors=True)
+            raise
     bump_generation()
     return {"slug": slug, "root": str(root), "created": True, "matched_request": False}
 
@@ -458,6 +508,11 @@ def cmd_add(args):
     slug = thread_from(args)
     source = find_repo(args.repo)
     key = args.key or args.repo
+    if not args.key and not NAME_RE.match(key):
+        raise ThreadError(
+            "invalid", f"{key!r} can't be a folder name here: pass --key with lowercase letters, digits and dashes",
+            exit_code=2,
+        )
     check_name("key", key)
     root = root_of(slug)
     branch = f"threads/{slug}/{key}"
@@ -472,6 +527,8 @@ def cmd_add(args):
                 "conflict", f"{key!r} is already a worktree of {record['repo']}", {"key": key}
             )
         existing = worktree_at(source, path)
+        if existing and not path.is_dir():
+            raise ThreadError("conflict", missing_worktree(path, source))
         if record and existing:
             return {"key": key, "repo": args.repo, "path": str(path), "branch": branch, "created": False}
         if existing:
@@ -495,11 +552,22 @@ def cmd_add(args):
                         f"{remote} already exists, maybe from another machine; pick another --key",
                         {"remote_ref": remote},
                     )
+            for old in () if record else (f"refs/heads/{branch}", f"refs/threads/{slug}/{key}"):
+                if ref_exists(source, old) and not is_ancestor(source, old, base):
+                    raise ThreadError(
+                        "conflict",
+                        f"{old} has commits from an earlier thread: pass --base {old} to continue them,"
+                        " or another --key",
+                        {"ref": old},
+                    )
             if ref_exists(source, f"refs/heads/{branch}"):
                 elsewhere = branch_checkout(source, branch)
                 if elsewhere:
                     raise ThreadError("conflict", f"{branch} is checked out at {elsewhere}")
-                git("worktree", "add", "--relative-paths", str(path), branch, cwd=source)
+                if record:
+                    git("worktree", "add", "--relative-paths", str(path), branch, cwd=source)
+                else:
+                    git("worktree", "add", "--relative-paths", "-B", branch, str(path), base, cwd=source)
             else:
                 git("worktree", "add", "--relative-paths", "-b", branch, str(path), base, cwd=source)
         if not record:
@@ -514,6 +582,13 @@ def cmd_add(args):
             save(manifest)
     bump_generation()
     return {"key": key, "repo": args.repo, "path": str(path), "branch": branch, "created": True}
+
+
+def missing_worktree(path, source):
+    return (
+        f"{path} is gone, but git still has a worktree there: if it was moved or renamed, move it back;"
+        f" if it was deleted, run git worktree prune in {source}"
+    )
 
 
 def processes_in(path):
@@ -536,6 +611,8 @@ def processes_in(path):
     try:
         out = subprocess.run(["lsof", "-d", "cwd", "-Fpcn"], capture_output=True, text=True).stdout
     except FileNotFoundError:
+        return None
+    if not out:
         return None
     pid = name = None
     for line in out.splitlines():
@@ -563,7 +640,7 @@ def done(plan):
 
 
 def public(item):
-    return {k: v for k, v in item.items() if k != "source"}
+    return {k: v for k, v in item.items() if k not in ("source", "oids")}
 
 
 def plan_result(slug, state, items):
@@ -575,7 +652,53 @@ def plan_result(slug, state, items):
     }
 
 
-def inspect_for_archive(root, record):
+def index_entries(path):
+    """(tag, mode, object id, name) for each file in the index; the tag shows hidden-change flags"""
+    entries = []
+    for line in git("ls-files", "-v", "-s", "-z", cwd=path).stdout.split("\0"):
+        if line:
+            meta, _, name = line.partition("\t")
+            tag, mode, oid, _ = meta.split()
+            entries.append((tag, mode, oid, name))
+    return entries
+
+
+def hidden_changes(path, entries):
+    """Changed files git status skips: marked assume-unchanged (lowercase tag) or skip-worktree (S)."""
+    changed = []
+    for tag, mode, oid, name in entries:
+        file = path / name
+        if not (tag.islower() or tag == "S") or not os.path.lexists(file) or mode == "160000":
+            continue
+        if file.is_symlink() or not file.is_file():
+            changed.append(name)
+        elif git("hash-object", "--", name, cwd=path).stdout.strip() != oid:
+            changed.append(name)
+    return changed
+
+
+def few(names):
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+
+def unrecorded(root, manifest, worktrees_only=False):
+    """Repos and worktrees in the thread's folder that its manifest doesn't know."""
+    keys = {c["key"] for c in manifest["checkouts"]}
+    items = []
+    for child in sorted(root.iterdir()):
+        dot = child / ".git"
+        if child.name in keys or child.is_symlink() or not dot.exists():
+            continue
+        if worktrees_only and not dot.is_file():
+            continue
+        items.append({
+            "key": child.name, "repo": None, "refs": [], "warnings": [],
+            "blockers": [f"{child} is a git checkout this thread doesn't track: move it out, or back to its old name"],
+        })
+    return items
+
+
+def inspect_for_archive(root, record, resuming):
     path = root / record["key"]
     item = {"key": record["key"], "repo": record["repo"], "blockers": [], "warnings": []}
     try:
@@ -583,34 +706,67 @@ def inspect_for_archive(root, record):
     except ThreadError:
         item["blockers"].append(f"repo {record['repo']} not found under the source roots")
         return item
+    # Set just before a removal starts, so it tells an unfinished one from a moved folder.
+    started = resuming and record.get("archived_head")
+    wt = worktree_at(source, path)
     if not path.exists():
         item["action"] = "already_removed"
+        if wt and not started:
+            item["blockers"].append(missing_worktree(path, source))
         return item
     item["action"] = "remove"
-    wt = worktree_at(source, path)
     if not wt:
-        item["blockers"].append(f"{path} isn't a worktree of {record['repo']}; move it away")
+        item["blockers"].append(f"{path} isn't a worktree of {record['repo']}")
         return item
     item["head"] = wt["HEAD"]
     if "locked" in wt:
         item["blockers"].append("the worktree is locked: git worktree unlock")
     if wt.get("branch") != f"refs/heads/{record['branch']}":
         item["blockers"].append(f"not on {record['branch']}: switch back to it")
-    status = git("status", "--porcelain=v1", "-uall", cwd=path).stdout.splitlines()
-    changed = sum(1 for line in status if not line.startswith("??"))
-    untracked = len(status) - changed
+    # Without its .git file, git would answer for whatever repo is further up.
+    status = git("status", "--porcelain=v1", "-uall", cwd=path, check=False) if (path / ".git").is_file() else None
+    if status is None or status.returncode != 0:
+        item["blockers"].append(
+            f"its removal was interrupted: check {path} for anything new, then delete that folder"
+            if started else f"git can't read {path}"
+        )
+        return item
+    lines = status.stdout.splitlines()
+    untracked = sum(1 for line in lines if line.startswith("??"))
+    changed = len(lines) - untracked
+    if started == wt["HEAD"] and changed and all(line.startswith(" D") for line in lines):
+        item["force"] = True  # what an interrupted removal leaves; every missing file is in the commit
+        changed = 0
     if changed:
-        item["blockers"].append(f"{plural(changed, 'changed file')}: commit or stash them")
+        item["blockers"].append(f"{plural(changed, 'changed file')} not committed")
     if untracked:
-        item["blockers"].append(f"{plural(untracked, 'untracked file')}: commit, delete or gitignore them")
-    if (path / ".gitmodules").exists():
-        item["blockers"].append("has submodules: git can't remove it safely")
+        item["blockers"].append(f"{plural(untracked, 'new file')} not committed")
+    entries = index_entries(path)
+    hidden = hidden_changes(path, entries)
+    if hidden:
+        item["blockers"].append(f"changes git was told to ignore (skip-worktree or assume-unchanged): {few(hidden)}")
+    modules = [name for _, mode, _, name in entries if mode == "160000"]
+    if modules:
+        kept = Path(git("rev-parse", "--absolute-git-dir", cwd=path).stdout.strip()) / "modules"
+        used = [m for m in modules if (path / m).is_dir() and any((path / m).iterdir())]
+        if used or kept.exists():
+            item["blockers"].append(f"has submodules checked out: git can't remove it safely ({few(used or modules)})")
+        else:
+            item["force"] = True  # git refuses any submodule, even one never checked out
+    ignored = git(
+        "ls-files", "-o", "-i", "--exclude-standard", "--directory", "--no-empty-directory", "-z", cwd=path
+    ).stdout.split("\0")[:-1]
+    repos = [name for name in ignored if (path / name / ".git").exists()]
+    if repos:
+        item["blockers"].append(f"has other git repos inside: {few(repos)}")
+    if ignored:
+        item["warnings"].append(f"{plural(len(ignored), 'ignored item')} will be deleted: {few(ignored)}")
     users = processes_in(path)
     if users is None:
         item["warnings"].append("couldn't check for programs running inside it")
     elif users:
         names = ", ".join(f"{u['name']} ({u['pid']})" for u in users)
-        item["blockers"].append(f"in use by {names}: close them first")
+        item["blockers"].append(f"in use by {names}")
     local_only = git("rev-list", "--count", "HEAD", "--not", "--remotes", cwd=path).stdout.strip()
     if local_only != "0":
         item["warnings"].append(f"{plural(local_only, 'commit')} only on this machine")
@@ -626,7 +782,9 @@ def cmd_archive(args):
         manifest = load(slug)
         if manifest["state"] == "archived":
             return {**plan_result(slug, "archived", []), "archived": False}
-        items = [inspect_for_archive(root, c) for c in manifest["checkouts"]]
+        resuming = manifest["state"] == "archiving"
+        items = [inspect_for_archive(root, c, resuming) for c in manifest["checkouts"]]
+        items += unrecorded(root, manifest, worktrees_only=True)
         plan = plan_result(slug, manifest["state"], items)
         if args.dry_run:
             return plan
@@ -635,28 +793,50 @@ def cmd_archive(args):
         manifest["state"] = "archiving"
         manifest["journal"] = manifest.get("journal") or {"op": "archive", "started_at": now()}
         save(manifest)
-        for item, record in zip(items, manifest["checkouts"]):
-            source, path = item["source"], root / record["key"]
-            archive_ref = f"refs/threads/{slug}/{record['key']}"
-            if item["action"] == "remove":
-                # The ref keeps the commit reachable even if the branch is deleted later.
-                git("update-ref", archive_ref, item["head"], cwd=source)
-                record["archived_head"] = item["head"]
-                save(manifest)
-                git("worktree", "remove", str(path), cwd=source)
-                continue
-            if worktree_at(source, path):
-                git("worktree", "remove", str(path), cwd=source)
-            if "archived_head" not in record and ref_exists(source, f"refs/heads/{record['branch']}"):
-                head = git("rev-parse", f"refs/heads/{record['branch']}", cwd=source).stdout.strip()
-                git("update-ref", archive_ref, head, cwd=source)
-                record["archived_head"] = head
+        try:
+            for item, record in zip(items, manifest["checkouts"]):
+                archive_one(slug, root, record, item, resuming, manifest)
+        except ThreadError:
+            bump_generation()
+            raise
         manifest["state"] = "archived"
         manifest["journal"] = None
         manifest["archived_at"] = now()
         save(manifest)
     bump_generation()
     return {**done(plan), "state": "archived", "archived": True}
+
+
+def archive_one(slug, root, record, item, resuming, manifest):
+    source, path = item["source"], root / record["key"]
+    archive_ref = f"refs/threads/{slug}/{record['key']}"
+    if item["action"] == "remove":
+        # Removing the others took time: look again right before this one.
+        item = inspect_for_archive(root, record, resuming)
+        if item["blockers"]:
+            raise ThreadError(
+                "blocked",
+                f"stopped partway: {record['key']} changed meanwhile."
+                f" Run thread archive {slug} again, or thread restore {slug} to go back",
+                plan_result(slug, "archiving", [item]),
+            )
+    if item["action"] == "remove":
+        # The ref keeps the commit reachable even if the branch is deleted later.
+        git("update-ref", archive_ref, item["head"], cwd=source)
+        record["archived_head"] = item["head"]
+        save(manifest)
+        # Git's own last check for new files follows this setting, so don't let a user's config hide them.
+        git(
+            "-c", "status.showUntrackedFiles=all", "worktree", "remove",
+            *(["--force"] if item.get("force") else []), str(path), cwd=source,
+        )
+        return
+    if worktree_at(source, path):
+        git("worktree", "remove", str(path), cwd=source)
+    if "archived_head" not in record and ref_exists(source, f"refs/heads/{record['branch']}"):
+        head = git("rev-parse", f"refs/heads/{record['branch']}", cwd=source).stdout.strip()
+        git("update-ref", archive_ref, head, cwd=source)
+        record["archived_head"] = head
 
 
 def inspect_for_restore(slug, root, record):
@@ -700,8 +880,6 @@ def cmd_restore(args):
     root = root_of(slug)
     with thread_lock(slug):
         manifest = load(slug)
-        if manifest["state"] == "archiving":
-            raise ThreadError("conflict", f"{slug}'s archive didn't finish: run thread archive {slug}")
         if manifest["state"] == "active":
             raise ThreadError("conflict", f"{slug} isn't archived")
         items = [inspect_for_restore(slug, root, c) for c in manifest["checkouts"]]
@@ -717,7 +895,9 @@ def cmd_restore(args):
             elif item["action"] == "recreate_branch":
                 archive_ref = f"refs/threads/{slug}/{record['key']}"
                 git("worktree", "add", "--relative-paths", "-b", record["branch"], path, archive_ref, cwd=source)
+            record.pop("archived_head", None)
         manifest["state"] = "active"
+        manifest["journal"] = None
         manifest.pop("archived_at", None)
         save(manifest)
     bump_generation()
@@ -735,14 +915,20 @@ def inspect_for_delete(slug, root, record, with_refs):
     except ThreadError:
         item["blockers"].append(f"repo {record['repo']} not found; can't delete its branches")
         return item
-    for ref in (f"refs/heads/{record['branch']}", f"refs/threads/{slug}/{record['key']}"):
+    branch = f"refs/heads/{record['branch']}"
+    item["oids"] = {}
+    for ref in (branch, f"refs/threads/{slug}/{record['key']}"):
         if not ref_exists(source, ref):
             continue
+        # What the branch holds is already reported for the branch.
+        known = [branch] if ref != branch and branch in item["refs"] else []
+        local_only = git("rev-list", "--count", ref, "--not", "--remotes", *known, cwd=source).stdout.strip()
         item["refs"].append(ref)
-        local_only = git("rev-list", "--count", ref, "--not", "--remotes", cwd=source).stdout.strip()
-        if local_only != "0" and ref.startswith("refs/heads/"):
+        item["oids"][ref] = git("rev-parse", ref, cwd=source).stdout.strip()
+        if local_only != "0":
+            what = record["branch"] if ref == branch else f"the archived copy of {record['branch']}"
             item["blockers"].append(
-                f"{record['branch']} has {plural(local_only, 'commit')} only on this machine:"
+                f"{what} has {plural(local_only, 'commit')} only on this machine:"
                 " push or merge it, or delete without --refs"
             )
     return item
@@ -759,6 +945,7 @@ def cmd_delete(args):
         if manifest["state"] != "archived":
             raise ThreadError("conflict", f"{slug} is {manifest['state']}: archive it first")
         items = [inspect_for_delete(slug, root, c, args.refs) for c in manifest["checkouts"]]
+        items += unrecorded(root, manifest)
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
         plan = {
             **plan_result(slug, manifest["state"], items),
@@ -775,13 +962,18 @@ def cmd_delete(args):
             if not sys.stdin.isatty() or not sys.stderr.isatty():
                 raise ThreadError("invalid", "pass --yes to delete without a prompt", plan, exit_code=2)
             print(human_delete(plan), file=sys.stderr)
-            if input(f"Delete {slug}? [y/N] ").strip().lower() != "y":
+            print(f"Delete {slug}? [y/N] ", end="", file=sys.stderr, flush=True)
+            if sys.stdin.readline().strip().lower() != "y":
                 raise ThreadError("cancelled", "nothing deleted")
-        for item in items:
-            for ref in item["refs"]:
-                git("update-ref", "-d", ref, cwd=item["source"])
         Path(plan["trash"]).parent.mkdir(exist_ok=True)
         os.rename(root, plan["trash"])
+        for item, shown in zip(items, plan["checkouts"]):
+            for ref in item["refs"]:
+                # Only as inspected: a branch that moved since then stays.
+                gone = git("update-ref", "-d", ref, item["oids"][ref], cwd=item["source"], check=False)
+                if gone.returncode != 0:
+                    shown["refs"] = [r for r in shown["refs"] if r != ref]
+                    shown.setdefault("kept", []).append(ref)
     bump_generation()
     return {**plan, "state": "deleted"}
 
@@ -791,19 +983,40 @@ def skill_file():
     return f"{SKILL}\n<!-- Written by `thread skill install`, {digest}. Run it again to update. -->\n"
 
 
+def is_linked(path):
+    return any(p.is_symlink() for p in (path, path.parent, path.parent.parent))
+
+
 def skill_state(path):
     """missing, current, outdated (an older one of ours), or edited (anything else)"""
-    folder = path.parent
-    if folder.is_symlink() or path.is_symlink():
+    if is_linked(path):
         return "edited"
     if not path.exists():
         return "missing"
+    if not path.is_file():
+        return "edited"
     text = path.read_text(errors="replace")
     if text == skill_file():
         return "current"
     mark = SKILL_MARK.search(text)
     ours = mark and hashlib.sha256(text[:mark.start()].encode()).hexdigest()[:12] == mark[1]
     return "outdated" if ours else "edited"
+
+
+def change_skill(action, item):
+    path, before = Path(item["path"]), item["state"]
+    if action == "uninstall":
+        if before != "missing":
+            path.unlink()
+            with contextlib.suppress(OSError):  # other files in there stay
+                path.parent.rmdir()
+            item["state"] = "removed"
+    elif before != "current":
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(".SKILL.md.new")
+        part.write_text(skill_file())
+        os.replace(part, path)
+        item["state"] = "installed" if before == "missing" else "updated"
 
 
 def cmd_skill(args):
@@ -821,26 +1034,20 @@ def cmd_skill(args):
     if args.action == "status":
         return {"skills": items}
     # Before touching any: a changed one, or a link, isn't ours to replace.
-    links = [i["path"] for i in items if Path(i["path"]).is_symlink() or Path(i["path"]).parent.is_symlink()]
+    links = [i["path"] for i in items if is_linked(Path(i["path"]))]
     if links:
         raise ThreadError("conflict", f"{links[0]} is a link, managed elsewhere", {"skills": items})
     edited = [i["path"] for i in items if i["state"] == "edited"]
     if edited and not args.force:
         raise ThreadError("conflict", f"{edited[0]} was changed by hand; --force replaces it", {"skills": items})
     for item in items:
-        path, before = Path(item["path"]), item["state"]
-        if args.action == "uninstall":
-            if before != "missing":
-                path.unlink()
-                with contextlib.suppress(OSError):  # other files in there stay
-                    path.parent.rmdir()
-                item["state"] = "removed"
-        elif before != "current":
-            path.parent.mkdir(parents=True, exist_ok=True)
-            part = path.with_name(".SKILL.md.new")
-            part.write_text(skill_file())
-            os.replace(part, path)
-            item["state"] = "installed" if before == "missing" else "updated"
+        try:
+            change_skill(args.action, item)
+        except OSError as exc:
+            item["state"], item["error"] = "failed", str(exc)
+    failed = [i for i in items if i["state"] == "failed"]
+    if failed:
+        raise ThreadError("failed", f"{failed[0]['agent']}: {failed[0]['error']}", {"skills": items})
     return {"skills": items}
 
 
@@ -872,7 +1079,12 @@ def human(command, data):
         if data["state"] != "deleted":
             return human_delete(data)
         refs = sum(len(c["refs"]) for c in data["checkouts"])
-        return f"{data['slug']}: deleted, folder in {data['trash']}" + (f", {plural(refs, 'ref')} deleted" if refs else "")
+        kept = [ref for c in data["checkouts"] for ref in c.get("kept", [])]
+        return (
+            f"{data['slug']}: deleted, folder in {data['trash']}"
+            + (f", {plural(refs, 'ref')} deleted" if refs else "")
+            + (f"\nkept, git couldn't delete: {', '.join(kept)}" if kept else "")
+        )
     if command in ("archive", "restore"):
         return human_plan(data) + f"\n{data['slug']}: {data['state']}"
     if command == "list":
@@ -993,7 +1205,12 @@ def main(argv=None):
     as_json = args.json or not sys.stdout.isatty()
     envelope = {"v": SCHEMA, "host": {"hostname": socket.gethostname()}}
     try:
-        data = COMMANDS[args.command](args)
+        try:
+            data = COMMANDS[args.command](args)
+        except ThreadError:
+            raise
+        except Exception as exc:  # callers read JSON, so even a bug must answer in it
+            raise ThreadError("internal", f"{type(exc).__name__}: {exc}") from exc
     except ThreadError as exc:
         envelope.update(ok=False, generation=read_generation(), error={
             "code": exc.code,

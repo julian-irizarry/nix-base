@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -137,6 +138,65 @@ class ThreadTest(Base):
         self.ok("add", "herdr-app", cwd=root / "nix-base")
         self.assertEqual([c["key"] for c in thread.load("a")["checkouts"]], ["nix-base", "herdr-app"])
 
+    def test_damaged_manifests(self):
+        self.ok("new", "--title", "Good")
+        root = Path(self.ok("new", "--title", "A")["root"])
+        path = root / ".thread" / "thread.json"
+        good = json.loads(path.read_text())
+        bad = [b"{", b"{}", b"null", b"\xff", *(json.dumps({**good, **change}).encode() for change in (
+            {"v": 99}, {"state": "paused"}, {"slug": "b"},
+            {"checkouts": [{"key": "../x", "repo": "nix-base", "branch": "threads/a/../x"}]},
+        ))]
+        for data in bad:
+            path.write_bytes(data)
+            rows = {row["slug"]: row["state"] for row in self.ok("list")}
+            self.assertEqual(rows, {"good": "active", "a": "unreadable"}, data)
+            for command in (["show", "a"], ["archive", "a"], ["new", "--title", "A"]):
+                self.err("unreadable", *command)
+            self.assertEqual(path.read_bytes(), data)
+
+    def test_any_failure_answers_in_json(self):
+        with mock.patch.object(thread, "list_repos", side_effect=OSError("disk")):
+            self.assertIn("disk", self.err("internal", "repos")["error"]["message"])
+        self.ok("new", "--title", "A")
+        (self.home / "state" / "generation").write_text("junk")
+        self.ok("list")
+
+    def test_crash_in_new_leaves_name_free(self):
+        with mock.patch.object(thread.os, "rename", side_effect=OSError("disk")):
+            self.err("internal", "new", "--title", "A")
+        self.assertEqual([p.name for p in self.threads.iterdir()], [".lock"])
+        self.ok("new", "--title", "A")
+
+    def test_title_stays_one_line(self):
+        root = Path(self.ok("new", "--title", "x\n## Goal\ny")["root"])
+        self.assertEqual((root / "AGENTS.md").read_text().splitlines()[0], "# x ## Goal y")
+
+    def test_git_env_and_relative_dir(self):
+        self.ok("new", "--title", "A")
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.sources / "herdr-app" / ".git")}):
+            self.ok("add", "nix-base", "--thread", "a")
+        with mock.patch.dict(os.environ, {"THREAD_DIR": "threads"}):
+            path = Path(self.ok("add", "herdr-app", "--thread", "a", cwd=self.sources)["path"])
+        self.assertEqual(path, self.threads / "a" / "herdr-app")
+        for name in ("nix-base", "herdr-app"):
+            self.assertEqual((self.threads / "a" / name / "README").read_text(), name)
+
+    def test_add_after_folder_deleted(self):
+        self.ok("new", "--title", "A")
+        path = Path(self.ok("add", "nix-base", "--thread", "a")["path"])
+        shutil.rmtree(path)
+        self.assertIn("git worktree prune", self.err("conflict", "add", "nix-base", "--thread", "a")["error"]["message"])
+        sh("git", "worktree", "prune", cwd=self.sources / "nix-base")
+        self.ok("add", "nix-base", "--thread", "a")
+        self.assertTrue(path.is_dir())
+
+    def test_repo_name_needs_key(self):
+        self.repo("My_Repo.nvim")
+        self.ok("new", "--title", "A")
+        self.assertIn("--key", self.err("invalid", "add", "My_Repo.nvim", "--thread", "a")["error"]["message"])
+        self.ok("add", "My_Repo.nvim", "--thread", "a", "--key", "my-repo")
+
     def test_missing_thread_leaves_no_folder(self):
         self.err("not_found", "add", "nix-base", "--thread", "ghost")
         self.err("not_found", "archive", "ghost")
@@ -269,9 +329,9 @@ class ArchiveTest(ArchiveBase):
         (self.nb / "README").write_text("changed")
         (self.ha / "new.txt").write_text("new")
         result = self.err("blocked", "archive", "a")
-        self.assertIn("1 changed file: commit or stash them", self.blockers(result, "nix-base"))
+        self.assertIn("1 changed file not committed", self.blockers(result, "nix-base"))
         self.assertIn(
-            "1 untracked file: commit, delete or gitignore them", self.blockers(result, "herdr-app")
+            "1 new file not committed", self.blockers(result, "herdr-app")
         )
         self.assertTrue(self.nb.exists() and self.ha.exists())
         self.assertEqual(thread.load("a")["state"], "active")
@@ -304,7 +364,6 @@ class ArchiveTest(ArchiveBase):
         thread.save(manifest)
         sh("git", "worktree", "remove", str(self.nb), cwd=self.sources / "nix-base")
         self.assertEqual(self.ok("list")[0]["journal"]["op"], "archive")
-        self.err("conflict", "restore", "a")
         self.ok("archive", "a")
         manifest = thread.load("a")
         self.assertEqual(manifest["state"], "archived")
@@ -349,6 +408,114 @@ class ArchiveTest(ArchiveBase):
         self.assertIn(f"{self.nb} already exists; move it away", self.blockers(result, "nix-base"))
         self.assertFalse(self.ha.exists())
 
+    def blocked(self, text, key="nix-base", command=("archive", "a")):
+        result = self.err("blocked", *command)
+        self.assertTrue(any(text in b for b in self.blockers(result, key)), result)
+        return result
+
+    def interrupted(self, path, break_it):
+        """Archive with git stopping partway through removing path."""
+        real = thread.git
+
+        def fake(*args, **kwargs):
+            if "remove" in args and str(path) in args:
+                break_it()
+                raise thread.ThreadError("git_failed", "killed")
+            return real(*args, **kwargs)
+
+        with mock.patch.object(thread, "git", fake):
+            self.err("git_failed", "archive", "a")
+
+    def test_renamed_worktree_blocks(self):
+        (self.nb / "work.txt").write_text("wip")
+        moved = self.nb.with_name("old")
+        self.nb.rename(moved)
+        self.blocked("move it back")
+        self.blocked("doesn't track", key="old")
+        self.assertIn("work.txt", self.git_out("status", "--short", cwd=moved))
+
+    def test_restore_from_unfinished_archive(self):
+        self.commit(self.nb, "work")
+        before = self.ok("host")["generation"]
+        self.interrupted(self.ha, lambda: None)
+        self.assertGreater(self.ok("host")["generation"], before)
+        self.assertFalse(self.nb.exists())
+        self.assertEqual(self.ok("list")[0]["state"], "archiving")
+        self.ok("restore", "a")
+        self.assertTrue((self.nb / "work").exists())
+        manifest = thread.load("a")
+        self.assertEqual((manifest["state"], manifest["journal"]), ("active", None))
+        self.assertNotIn("archived_head", manifest["checkouts"][0])
+        self.ok("archive", "a")
+
+    def test_finishes_half_removed_worktree(self):
+        self.interrupted(self.nb, lambda: (self.nb / "README").unlink())
+        self.ok("archive", "a")
+        self.assertFalse(self.nb.exists())
+
+    def test_half_removed_with_new_file_blocks(self):
+        self.interrupted(self.nb, lambda: (self.nb / "README").unlink())
+        (self.nb / "new").write_text("mine")
+        self.blocked("1 new file not committed")
+        self.assertTrue((self.nb / "new").exists())
+
+    def test_half_removed_without_git_file(self):
+        self.interrupted(self.nb, lambda: (self.nb / ".git").unlink())
+        self.blocked("its removal was interrupted")
+        self.assertTrue((self.nb / "README").exists())
+
+    def test_deleted_file_in_active_thread_blocks(self):
+        (self.nb / "README").unlink()
+        self.blocked("1 changed file not committed")
+
+    def test_hidden_changes_block(self):
+        for flag in ("--skip-worktree", "--assume-unchanged"):
+            sh("git", "update-index", flag, "README", cwd=self.nb)
+            self.ok("archive", "a", "--dry-run")
+            (self.nb / "README").write_text("mine")
+            self.blocked("told to ignore (skip-worktree or assume-unchanged): README")
+            (self.nb / "README").write_text("nix-base")
+            sh("git", "update-index", "--no-skip-worktree", "--no-assume-unchanged", "README", cwd=self.nb)
+
+    def test_ignored_files_warn_and_ignored_repos_block(self):
+        (self.sources / "nix-base" / ".git" / "info" / "exclude").write_text(".env\nvendor/\n")
+        (self.nb / ".env").write_text("secret")
+        plan = self.ok("archive", "a", "--dry-run")
+        self.assertIn("1 ignored item will be deleted: .env", plan["checkouts"][0]["warnings"])
+        (self.nb / "vendor").mkdir()
+        sh("git", "init", "-q", cwd=self.nb / "vendor")
+        self.blocked("has other git repos inside: vendor/")
+
+    def test_submodules(self):
+        head = self.git_out("rev-parse", "HEAD", cwd=self.ha)
+        sh("git", "update-index", "--add", "--cacheinfo", f"160000,{head},sub", cwd=self.nb)
+        sh("git", "commit", "-q", "-m", "sub", cwd=self.nb)
+        (self.nb / "sub").mkdir(exist_ok=True)
+        (self.nb / "sub" / "x").write_text("x")
+        self.blocked("has submodules checked out")
+        (self.nb / "sub" / "x").unlink()
+        self.ok("archive", "a")
+        self.assertFalse(self.nb.exists())
+
+    def test_file_written_meanwhile_is_kept(self):
+        for source in ("nix-base", "herdr-app"):
+            sh("git", "config", "status.showUntrackedFiles", "no", cwd=self.sources / source)
+        real = thread.git
+
+        def fake(*args, **kwargs):
+            if "remove" in args:
+                (self.ha / "late").write_text("late")
+                if str(self.nb) in args:
+                    (self.nb / "late").write_text("late")
+            return real(*args, **kwargs)
+
+        with mock.patch.object(thread, "git", fake):
+            self.err("git_failed", "archive", "a")
+        self.assertTrue((self.nb / "late").exists())
+        (self.nb / "late").unlink()
+        self.blocked("1 new file not committed", key="herdr-app")
+        self.assertTrue((self.ha / "late").exists())
+
 
 class DeleteTest(ArchiveBase):
     def ref(self, ref):
@@ -383,6 +550,45 @@ class DeleteTest(ArchiveBase):
         result = self.err("blocked", "delete", "a", "--refs", "--yes")
         self.assertIn("only on this machine", self.blockers(result, "nix-base")[0])
         self.assertTrue((self.threads / "a").exists())
+
+    def test_refs_blocked_by_archive_ref_alone(self):
+        self.ok("archive", "a")
+        sh("git", "branch", "-q", "-D", "threads/a/nix-base", cwd=self.sources / "nix-base")
+        result = self.err("blocked", "delete", "a", "--refs", "--yes")
+        self.assertIn("the archived copy", self.blockers(result, "nix-base")[0])
+        self.assertTrue(self.ref("refs/threads/a/nix-base"))
+
+    def test_untracked_checkout_blocks(self):
+        self.ok("archive", "a")
+        (self.threads / "a" / "clone").mkdir()
+        sh("git", "init", "-q", cwd=self.threads / "a" / "clone")
+        self.err("blocked", "delete", "a", "--yes")
+
+    def test_prompt_keeps_stdout_clean(self):
+        self.ok("archive", "a")
+        for answer, code in (("", "cancelled"), ("n\n", "cancelled")):
+            stdin = io.StringIO(answer)
+            stdin.isatty = lambda: True
+            stderr = io.StringIO()
+            stderr.isatty = lambda: True
+            with mock.patch.object(thread.sys, "stdin", stdin), mock.patch.object(thread.sys, "stderr", stderr):
+                self.err(code, "delete", "a")
+            self.assertIn("Delete a? [y/N]", stderr.getvalue())
+
+    def test_reused_name_keeps_old_commits(self):
+        self.commit(self.nb, "old")
+        self.ok("archive", "a")
+        self.ok("delete", "a", "--yes")
+        self.ok("new", "--title", "A")
+        self.err("conflict", "add", "nix-base", "--thread", "a")
+        sh("git", "branch", "-q", "-D", "threads/a/nix-base", cwd=self.sources / "nix-base")
+        self.err("conflict", "add", "nix-base", "--thread", "a")
+        path = Path(self.ok("add", "nix-base", "--thread", "a", "--base", "refs/threads/a/nix-base")["path"])
+        self.assertTrue((path / "old").exists())
+        # A leftover branch with nothing of its own starts from the base again.
+        self.commit(self.sources / "herdr-app", "newer")
+        path = Path(self.ok("add", "herdr-app", "--thread", "a")["path"])
+        self.assertTrue((path / "newer").exists())
 
     def test_refs_deletes_pushed_branches(self):
         for name in ("nix-base", "herdr-app"):
@@ -453,6 +659,22 @@ class SkillTest(Base):
         os.symlink(real, self.claude.parent)
         self.err("conflict", "skill", "install", "--force")
         self.assertEqual(list(real.iterdir()), [])
+
+    def test_linked_skills_folder_refused(self):
+        real = self.home / "dotfiles"
+        real.mkdir()
+        self.claude.parents[2].mkdir()
+        self.claude.parents[1].symlink_to(real)
+        self.err("conflict", "skill", "install", "claude")
+        self.assertEqual(list(real.iterdir()), [])
+
+    def test_one_failure_is_reported_per_agent(self):
+        self.claude.parents[2].mkdir()
+        self.codex.parents[2].mkdir()
+        self.codex.parents[1].write_text("in the way")
+        result = self.err("failed", "skill", "install")
+        states = {i["agent"]: i["state"] for i in result["error"]["details"]["skills"]}
+        self.assertEqual(states, {"claude": "installed", "codex": "failed"})
 
     def test_status_changes_nothing(self):
         (self.home / ".claude").mkdir()

@@ -450,9 +450,22 @@ export const diff = (d) =>
     .child(div().text_color(GREEN).child(`+${d.add}`))
     .child(div().text_color("#e07a7a").child(`−${d.del}`));
 
+// The same counts for the line under a name: faded, so the name is read first.
+export const quietDiff = (d) =>
+  h_flex()
+    .gap(5)
+    .flex_none()
+    .child(
+      div()
+        .text_color(GREEN + "99")
+        .child(`+${d.add}`),
+    )
+    .child(div().text_color("#e07a7a99").child(`−${d.del}`));
+
 const X = 21,
   NAME = 32,
-  ROW = 36;
+  ROW = 36,
+  UNDER = 11;
 // `short`: the goal fits one line.
 export const headHeight = (goal, short) => (goal ? (short ? 47 : 64) : 34);
 // The cord down the open thread's side, beside its title.
@@ -475,7 +488,9 @@ export const knot = (th) =>
 
 // One worktree: its branch off the cord, its name row, its agents. `row`: { id, name, shut, active, agents, notes, extra, click, menu, hint }
 export function twig(t, th, row, last, now, ring = (_id, el) => el) {
-  const h = NAME + row.agents.length * ROW + (row.notes?.length ?? 0) * NOTE,
+  const under = row.under?.length ? UNDER : 0,
+    h =
+      NAME + under + row.agents.length * ROW + (row.notes?.length ?? 0) * NOTE,
     has = (mood) => row.agents.some((a) => a.mood === mood),
     busy = has("working");
   const side = () => div().absolute().left(0).top(0).w(60).h(h);
@@ -511,19 +526,17 @@ export function twig(t, th, row, last, now, ring = (_id, el) => el) {
           .min_w(0)
           .child(
             h_flex()
-              .h(NAME)
+              .h(NAME + under)
               .items_center()
               .child(
                 ring(
                   row.id,
-                  h_flex()
+                  v_flex()
                     .id(row.id)
-                    .h(26)
+                    .h(26 + under)
                     .flex_1()
                     .min_w(0)
                     .px(6)
-                    .gap(8)
-                    .items_center()
                     .rounded(6)
                     .cursor_pointer()
                     .hover((s) => s.bg(t.hover))
@@ -532,7 +545,6 @@ export function twig(t, th, row, last, now, ring = (_id, el) => el) {
                     .on_click((e, cx) => {
                       if (!(e?.click_count > 1)) row.click(e, cx);
                     })
-                    .when(Boolean(row.hover), (el) => el.on_hover(row.hover))
                     .when(Boolean(row.menu), (el) =>
                       el.on_mouse_down("right", (_e, cx) => {
                         cx.stop_propagation();
@@ -540,15 +552,35 @@ export function twig(t, th, row, last, now, ring = (_id, el) => el) {
                       }),
                     )
                     .child(
-                      div()
-                        .flex_1()
-                        .min_w(0)
-                        .truncate()
-                        .text_size(13)
-                        .text_color(row.shut ? t.dim : t.foreground)
-                        .child(row.name),
+                      h_flex()
+                        .h(26)
+                        .w_full()
+                        .gap(8)
+                        .items_center()
+                        .child(
+                          div()
+                            .flex_1()
+                            .min_w(0)
+                            .truncate()
+                            .text_size(13)
+                            .text_color(row.shut ? t.dim : t.foreground)
+                            .child(row.name),
+                        )
+                        .children(row.extra),
                     )
-                    .children(row.extra),
+                    .when(under > 0, (el) =>
+                      el.child(
+                        h_flex()
+                          .h(12)
+                          .mt(-4)
+                          .w_full()
+                          .gap(8)
+                          .items_center()
+                          .text_size(11)
+                          .text_color(t.dim)
+                          .children(row.under),
+                      ),
+                    ),
                 ),
               ),
           )

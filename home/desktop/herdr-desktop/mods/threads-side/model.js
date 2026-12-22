@@ -254,6 +254,26 @@ export function few(tabs, max) {
   return out;
 }
 
+// About how wide a row's name is, at its 13 px.
+const nameWidth = (name) => Math.ceil([...name].length * 7.2);
+const GAP = 8;
+
+// How many tab marks (`each` px) fit beside a thread's longest name, which may take most of the row.
+export function tabRoom(room, names, each) {
+  const name = Math.min(Math.max(0, ...names.map(nameWidth)), room * 0.6);
+  return Math.max(2, Math.floor((room - GAP - name - each) / each));
+}
+
+// Whether the counts (`texts`, at 11 px) fit after the whole name on its line.
+export const inlineFits = (room, name, texts, edge) =>
+  nameWidth(name) +
+    GAP +
+    Math.max(
+      edge,
+      texts.reduce((n, x) => n + [...x].length * 6.7 + GAP, 0),
+    ) <=
+  room;
+
 // The least used of `n` colors: `keep` when nothing is used less, else the first.
 export function spare(used, n, keep = 0) {
   const count = (i) => used.filter((x) => x === i).length;

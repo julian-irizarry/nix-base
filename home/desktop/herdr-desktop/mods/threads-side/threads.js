@@ -15,16 +15,17 @@ import {
 import {
   arrange,
   group,
+  inlineFits,
   most,
   moved,
   parseDetails,
   resume,
   spare,
+  tabRoom,
   threadKey,
 } from "./model.js";
 import {
   HUES,
-  diff,
   headHeight,
   knot,
   stem,
@@ -32,6 +33,7 @@ import {
   summary,
   style,
   quiet,
+  quietDiff,
   lineRow,
   cardBody,
   little,
@@ -761,19 +763,21 @@ export class ThreadStore {
           ),
       );
     // The marks share a left edge, so tab 1 is in the same place on every row.
+    const inner = width - 66, // a row without its cord and padding
+      maxMarks = Math.min(
+        Math.max(3, Math.floor((width - 190) / 22)),
+        tabRoom(
+          inner,
+          slots.filter((s) => s.spaces.length).map((s) => s.key || "root"),
+          22,
+        ),
+      );
     const tabs = new Map(
       slots
         .flatMap((s) => s.spaces)
         .map((s) => [
           s.id,
-          marks(
-            t,
-            th.hue,
-            s,
-            splits,
-            live.get(s.id) ?? [],
-            Math.max(3, Math.floor((width - 190) / 22)),
-          ),
+          marks(t, th.hue, s, splits, live.get(s.id) ?? [], maxMarks),
         ]),
     );
     const edge = Math.max(0, ...[...tabs.values()].map((m) => m?.width ?? 0));
@@ -810,47 +814,65 @@ export class ThreadStore {
           at && at.branch !== `threads/${thread.slug}/${slot.key}`
             ? at.branch
             : null;
-        const hides = style() !== "cords" || Boolean(odd),
-          calm = hides && this.hot !== space.id; // counts only under the pointer
-        const small = (text) =>
-          div().flex_none().text_size(11.5).text_color(t.dim).child(text);
+        const name = i ? `${label} (${i + 1})` : label,
+          changed = d && (d.add || d.del),
+          counts = style() === "cords"; // the other styles leave them to the tooltip
+        const small = (text) => div().flex_none().child(text);
+        const ahead = counts && at?.ahead > 0 && `↑${at.ahead}`,
+          behind = counts && at?.behind > 0 && `↓${at.behind}`,
+          tally = [
+            counts && changed && quietDiff(d),
+            ahead && small(ahead),
+            behind && small(behind),
+          ].filter(Boolean);
+        const texts = [
+          counts && changed && `+${d.add} −${d.del}`,
+          ahead,
+          behind,
+        ].filter(Boolean);
+        // Beside the name in a row without tabs, else under it.
+        const mine = tabs.get(space.id)?.el,
+          inline =
+            !mine && tally.length > 0 && inlineFits(inner, name, texts, edge);
+        const under = [
+          odd && div().min_w(0).truncate().tooltip(odd).child(odd),
+          ...(inline ? [] : tally),
+        ].filter(Boolean);
         return {
           id: `space-${space.id}`,
-          name: i ? `${label} (${i + 1})` : label,
+          name,
           active: space.active,
           agents,
           named: notes(space, agents),
           notes: notes(space, agents).map((tab) =>
             nav.ring(t, `note-${tab.id}`, noteRow(t, space, tab, splits)),
           ),
-          hint: slot.folder,
+          hint: [slot.folder, changed && `+${d.add} −${d.del}`]
+            .filter(Boolean)
+            .join(" · "),
           click: () => run("space.select", { id: space.id }),
           menu: () => menu(space),
-          hover:
-            hides &&
-            ((on, cx) => {
-              this.hot = on
-                ? space.id
-                : this.hot === space.id
-                  ? null
-                  : this.hot;
-              cx.notify();
-            }),
+          under,
           extra: [
-            ...(odd && calm
-              ? [small(odd).max_w(100).truncate().tooltip(odd)]
-              : []),
-            ...(!calm && at?.ahead > 0 ? [small(`↑${at.ahead}`)] : []),
-            ...(!calm && at?.behind > 0 ? [small(`↓${at.behind}`)] : []),
-            ...(!calm && d && (d.add || d.del) ? [diff(d)] : []),
-            ...(edge
+            ...(inline
               ? [
                   h_flex()
-                    .w(edge)
+                    .min_w(edge)
+                    .pl(edge ? 2 : 0) // where a tab's mark starts
+                    .gap(8)
                     .flex_none()
-                    .children([tabs.get(space.id)?.el].filter(Boolean)),
+                    .text_size(11)
+                    .text_color(t.dim)
+                    .children(tally),
                 ]
-              : []),
+              : edge
+                ? [
+                    h_flex()
+                      .w(edge)
+                      .flex_none()
+                      .children([mine].filter(Boolean)),
+                  ]
+                : []),
           ],
         };
       });

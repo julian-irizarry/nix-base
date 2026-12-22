@@ -22,6 +22,8 @@ const {
   freeKey,
   cells,
   few,
+  tabRoom,
+  inlineFits,
   spare,
   sift,
   pack,
@@ -455,4 +457,19 @@ test("jumpList: anything else saved there is an empty list", () => {
   for (const bad of [undefined, null, 3, {}, { list: 1, at: 0 }, { list: [] }])
     assert.deepEqual(jumpList(bad), { list: [], at: -1 });
   assert.deepEqual(jumpList({ list: ["a"], at: 0 }), { list: ["a"], at: 0 });
+});
+
+test("tabRoom: a long name leaves fewer tab marks, never under two", () => {
+  assert.equal(tabRoom(186, ["web"], 22), 6);
+  assert.equal(tabRoom(186, ["web", "march-madness-auction"], 22), 2);
+  assert.equal(tabRoom(60, ["march-madness-auction"], 22), 2);
+  assert.equal(tabRoom(186, [], 22), 7);
+});
+
+test("inlineFits: counts go under a name they would cut short", () => {
+  const big = ["+24330 −12000"];
+  assert.equal(inlineFits(275, "web", big, 88), true);
+  assert.equal(inlineFits(275, "march-madness-auction", big, 0), true);
+  assert.equal(inlineFits(202, "march-madness-auction", big, 0), false);
+  assert.equal(inlineFits(275, "march-madness-auction", ["+1 −0"], 130), false);
 });

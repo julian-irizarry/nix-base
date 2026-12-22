@@ -341,7 +341,7 @@ class ArchiveTest(ArchiveBase):
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
         result = self.err("blocked", "archive", "a")
-        self.assertTrue(any("in use by sleep" in b for b in self.blockers(result, "nix-base")))
+        self.assertTrue(any("in use by" in b and f"({proc.pid})" in b for b in self.blockers(result, "nix-base")))
 
     def test_other_branch_blocks(self):
         sh("git", "switch", "-q", "-c", "side", cwd=self.nb)

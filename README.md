@@ -192,6 +192,23 @@ sandbox and dropped into `~/.local/share/vicinae/extensions/`. The Herdr
 desktop app (`my.herdr.desktop.enable`, on by default) installs `Herdr.app` on
 macOS, which Raycast lists, and a "Herdr" launcher entry on Linux.
 
+It also links a layout for Herdr, read-only: pick **Threads** under
+Settings > Look. The sidebar groups spaces by thread (see `thread --help`), on
+this computer and any other added to Herdr. Its options are in the same
+settings screen. Shortcuts are in `home/desktop/herdr-desktop/keys.json`:
+
+| Keys                           | What they do                                      |
+| ------------------------------ | ------------------------------------------------- |
+| `ctrl+shift+g`                 | Find any thread, space, tab or agent              |
+| `ctrl+shift+n`, `ctrl+shift+a` | New thread, add a worktree to this one            |
+| `ctrl+h/j/k/l`                 | Move between panes, Neovim splits and the sidebar |
+| `ctrl+shift+f`                 | Zoom a pane; in the sidebar, show only one thread |
+| `ctrl+shift+s`                 | Fold the sidebar                                  |
+| `ctrl+shift+o`, `ctrl+shift+i` | Back and forward through spaces                   |
+| `ctrl+F10`, `F11`, `F12`       | Window solid, 85% or 55%                          |
+
+The first switch moves files you already have there aside, as `*.hm-bak`.
+
 ## Development
 
 ```bash

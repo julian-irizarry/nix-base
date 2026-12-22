@@ -280,6 +280,17 @@ Everything else (COSMIC, PipeWire, firewall, libvirt, 1Password) stays hardcoded
   of inside the cgroup of the terminal that launched it. `MemoryHigh=60%` /
   `MemoryMax=70%` / `MemorySwapMax=4G` cover every pane process, so a
   runaway build or LSP is OOM-killed inside herdr rather than on the desktop.
+- **The Herdr desktop app's Threads layout is linked read-only.**
+  `home/desktop/herdr-desktop/` holds its mods, layout, keys, program icons and
+  licenses; `settings.json` and `shared.json` stay Herdr's to write. Herdr
+  reloads a mod when its link changes, so a switch is enough, but it doesn't
+  see edits behind a link: to iterate, replace the link in
+  `~/.config/herdr-app/mods/` with a writable copy. `herdr-app check <mod>`
+  loads one, and `node --test` runs the pure parts (also the `herdr-mods`
+  check). `threads-tabs/ssh.js` repeats part of `threads-side/model.js`, since
+  mods can't import each other. The window is see-through because the layout's
+  theme `background` has no alpha: use `surface` where a mod needs that color
+  solid. After changing `my-icons/colors.json` or `src/`, run `make.py`.
 - **wezterm hands tab/pane/workspace keys to herdr; kitty keeps its own.**
   `home/terminal/wezterm/keymaps.lua` maps them to `DisableDefaultAssignment`
   so they reach herdr, and `wezterm.nix` sets `enable_kitty_keyboard` (needed

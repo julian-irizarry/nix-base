@@ -340,6 +340,13 @@
         {
           home = smokeConfigs.${system}.activationPackage;
           formatting = (treefmtFor system).config.build.check self;
+          herdr-mods =
+            nixpkgs.legacyPackages.${system}.runCommand "herdr-mods-check"
+              { nativeBuildInputs = [ nixpkgs.legacyPackages.${system}.nodejs ]; }
+              ''
+                node --test ${./home/desktop/herdr-desktop/mods}/*/*.test.mjs
+                touch $out
+              '';
         }
         // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
           nixos = nixosSmokeConfig.config.system.build.toplevel;

@@ -4,7 +4,7 @@
     ./cosmic.nix
     ./hyprland
     ./vicinae.nix
-    ./herdr-desktop.nix
+    ./herdr-desktop
     ./sessionizer
   ];
 }

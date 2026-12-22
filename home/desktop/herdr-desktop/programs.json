@@ -1,0 +1,364 @@
+{
+  "programs": {
+    "nvim": {
+      "icon": "my-icons/nvim.svg",
+      "tint": false
+    },
+    "gemini": {
+      "icon": "my-icons/gemini-8dfd42.svg",
+      "tint": false
+    },
+    "vim": {
+      "icon": "my-icons/vim-83ce01.svg",
+      "tint": false
+    },
+    "hx": {
+      "icon": "my-icons/hx-75d0ec.svg",
+      "tint": false
+    },
+    "emacs": {
+      "icon": "my-icons/emacs-b1649a.svg",
+      "tint": false
+    },
+    "lazygit": {
+      "icon": "my-icons/lazygit-10a101.svg",
+      "tint": false
+    },
+    "git": {
+      "icon": "my-icons/git-b3d52f.svg",
+      "tint": false
+    },
+    "glab": {
+      "icon": "my-icons/glab-6b771a.svg",
+      "tint": false
+    },
+    "htop": {
+      "icon": "my-icons/htop-c44fe7.svg",
+      "tint": false
+    },
+    "ssh": {
+      "icon": "my-icons/ssh-696c22.svg",
+      "tint": false
+    },
+    "tmux": {
+      "icon": "my-icons/tmux-5b89d1.svg",
+      "tint": false
+    },
+    "curl": {
+      "icon": "my-icons/curl-4b8ebf.svg",
+      "tint": false
+    },
+    "ffmpeg": {
+      "icon": "my-icons/ffmpeg-38335d.svg",
+      "tint": false
+    },
+    "cmake": {
+      "icon": "my-icons/cmake-3d9fbe.svg",
+      "tint": false
+    },
+    "jupyter": {
+      "icon": "my-icons/jupyter-64df9e.svg",
+      "tint": false
+    },
+    "node": {
+      "icon": "my-icons/node-e63450.svg",
+      "tint": false
+    },
+    "bun": {
+      "icon": "my-icons/bun-757289.svg",
+      "tint": false
+    },
+    "python": {
+      "icon": "my-icons/python-48350f.svg",
+      "tint": false
+    },
+    "uv": {
+      "icon": "my-icons/uv-020535.svg",
+      "tint": false
+    },
+    "poetry": {
+      "icon": "my-icons/poetry-833fc1.svg",
+      "tint": false
+    },
+    "ruby": {
+      "icon": "my-icons/ruby-03bccb.svg",
+      "tint": false
+    },
+    "go": {
+      "icon": "my-icons/go-40c549.svg",
+      "tint": false
+    },
+    "cargo": {
+      "icon": "my-icons/cargo-25c138.svg",
+      "tint": false
+    },
+    "java": {
+      "icon": "my-icons/java-9e8427.svg",
+      "tint": false
+    },
+    "gradle": {
+      "icon": "my-icons/gradle-304838.svg",
+      "tint": false
+    },
+    "mvn": {
+      "icon": "my-icons/mvn-c5d0f9.svg",
+      "tint": false
+    },
+    "dotnet": {
+      "icon": "my-icons/dotnet-e62bc5.svg",
+      "tint": false
+    },
+    "php": {
+      "icon": "my-icons/php-a3fcdb.svg",
+      "tint": false
+    },
+    "composer": {
+      "icon": "my-icons/composer-6a9a5f.svg",
+      "tint": false
+    },
+    "iex": {
+      "icon": "my-icons/iex-c72bd8.svg",
+      "tint": false
+    },
+    "erl": {
+      "icon": "my-icons/erl-e6a3fd.svg",
+      "tint": false
+    },
+    "ghci": {
+      "icon": "my-icons/ghci-1ccfdd.svg",
+      "tint": false
+    },
+    "ocaml": {
+      "icon": "my-icons/ocaml-f1c62e.svg",
+      "tint": false
+    },
+    "zig": {
+      "icon": "my-icons/zig-efbef2.svg",
+      "tint": false
+    },
+    "swift": {
+      "icon": "my-icons/swift-a52b9a.svg",
+      "tint": false
+    },
+    "kotlin": {
+      "icon": "my-icons/kotlin-458373.svg",
+      "tint": false
+    },
+    "scala": {
+      "icon": "my-icons/scala-29fb79.svg",
+      "tint": false
+    },
+    "lua": {
+      "icon": "my-icons/lua-bd9925.svg",
+      "tint": false
+    },
+    "perl": {
+      "icon": "my-icons/perl-8d39ed.svg",
+      "tint": false
+    },
+    "R": {
+      "icon": "my-icons/r-26bbbd.svg",
+      "tint": false
+    },
+    "julia": {
+      "icon": "my-icons/julia-bae9da.svg",
+      "tint": false
+    },
+    "dart": {
+      "icon": "my-icons/dart-1e9336.svg",
+      "tint": false
+    },
+    "flutter": {
+      "icon": "my-icons/flutter-3d8343.svg",
+      "tint": false
+    },
+    "tsc": {
+      "icon": "my-icons/tsc-39d64d.svg",
+      "tint": false
+    },
+    "npm": {
+      "icon": "my-icons/npm-7887ba.svg",
+      "tint": false
+    },
+    "pnpm": {
+      "icon": "my-icons/pnpm-d9a920.svg",
+      "tint": false
+    },
+    "yarn": {
+      "icon": "my-icons/yarn-a78926.svg",
+      "tint": false
+    },
+    "vite": {
+      "icon": "my-icons/vite-d849c0.svg",
+      "tint": false
+    },
+    "astro": {
+      "icon": "my-icons/astro-72a8f3.svg",
+      "tint": false
+    },
+    "nuxt": {
+      "icon": "my-icons/nuxt-6bb52f.svg",
+      "tint": false
+    },
+    "turbo": {
+      "icon": "my-icons/turbo-afd5bf.svg",
+      "tint": false
+    },
+    "webpack": {
+      "icon": "my-icons/webpack-236922.svg",
+      "tint": false
+    },
+    "esbuild": {
+      "icon": "my-icons/esbuild-776082.svg",
+      "tint": false
+    },
+    "vitest": {
+      "icon": "my-icons/vitest-37be2d.svg",
+      "tint": false
+    },
+    "jest": {
+      "icon": "my-icons/jest-1e5aaa.svg",
+      "tint": false
+    },
+    "pytest": {
+      "icon": "my-icons/pytest-3c8290.svg",
+      "tint": false
+    },
+    "eslint": {
+      "icon": "my-icons/eslint-797544.svg",
+      "tint": false
+    },
+    "prettier": {
+      "icon": "my-icons/prettier-142f6f.svg",
+      "tint": false
+    },
+    "biome": {
+      "icon": "my-icons/biome-c61e05.svg",
+      "tint": false
+    },
+    "ruff": {
+      "icon": "my-icons/ruff-4fb467.svg",
+      "tint": false
+    },
+    "tauri": {
+      "icon": "my-icons/tauri-98bfa3.svg",
+      "tint": false
+    },
+    "electron": {
+      "icon": "my-icons/electron-299dab.svg",
+      "tint": false
+    },
+    "prisma": {
+      "icon": "my-icons/prisma-07176e.svg",
+      "tint": false
+    },
+    "supabase": {
+      "icon": "my-icons/supabase-89dc62.svg",
+      "tint": false
+    },
+    "django-admin": {
+      "icon": "my-icons/django-admin-53957a.svg",
+      "tint": false
+    },
+    "flask": {
+      "icon": "my-icons/flask-dc58cc.svg",
+      "tint": false
+    },
+    "fastapi": {
+      "icon": "my-icons/fastapi-2d19cf.svg",
+      "tint": false
+    },
+    "psql": {
+      "icon": "my-icons/psql-8295a5.svg",
+      "tint": false
+    },
+    "mysql": {
+      "icon": "my-icons/mysql-b302d7.svg",
+      "tint": false
+    },
+    "sqlite3": {
+      "icon": "my-icons/sqlite3-2a7655.svg",
+      "tint": false
+    },
+    "redis-cli": {
+      "icon": "my-icons/redis-cli-56d88d.svg",
+      "tint": false
+    },
+    "mongosh": {
+      "icon": "my-icons/mongosh-614fab.svg",
+      "tint": false
+    },
+    "docker": {
+      "icon": "my-icons/docker-c56e2d.svg",
+      "tint": false
+    },
+    "podman": {
+      "icon": "my-icons/podman-335327.svg",
+      "tint": false
+    },
+    "kubectl": {
+      "icon": "my-icons/kubectl-5a53ed.svg",
+      "tint": false
+    },
+    "helm": {
+      "icon": "my-icons/helm-207c7a.svg",
+      "tint": false
+    },
+    "terraform": {
+      "icon": "my-icons/terraform-edd107.svg",
+      "tint": false
+    },
+    "ansible": {
+      "icon": "my-icons/ansible-b4595d.svg",
+      "tint": false
+    },
+    "gcloud": {
+      "icon": "my-icons/gcloud-97c63c.svg",
+      "tint": false
+    },
+    "netlify": {
+      "icon": "my-icons/netlify-40e56e.svg",
+      "tint": false
+    },
+    "wrangler": {
+      "icon": "my-icons/wrangler-00c8e1.svg",
+      "tint": false
+    },
+    "fly": {
+      "icon": "my-icons/fly-d62312.svg",
+      "tint": false
+    },
+    "caddy": {
+      "icon": "my-icons/caddy-1e5895.svg",
+      "tint": false
+    },
+    "nginx": {
+      "icon": "my-icons/nginx-590c38.svg",
+      "tint": false
+    },
+    "nix": {
+      "icon": "my-icons/nix-cfce2c.svg",
+      "tint": false
+    },
+    "brew": {
+      "icon": "my-icons/brew-c4bc42.svg",
+      "tint": false
+    },
+    "apt": {
+      "icon": "my-icons/apt-f672ae.svg",
+      "tint": false
+    },
+    "dnf": {
+      "icon": "my-icons/dnf-a8f712.svg",
+      "tint": false
+    },
+    "pacman": {
+      "icon": "my-icons/pacman-0938a8.svg",
+      "tint": false
+    },
+    "shell": {
+      "icon": "my-icons/shell-e647b4.svg",
+      "tint": true
+    }
+  }
+}
